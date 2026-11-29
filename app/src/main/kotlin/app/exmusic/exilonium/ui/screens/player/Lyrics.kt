@@ -44,6 +44,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -136,8 +137,8 @@ import kotlin.time.Duration.Companion.seconds
 private const val UPDATE_DELAY = 50L
 private const val MAX_UPDATE_DELAY = 500L
 
-// How long after a drag the lyrics stay where they were put before re-centering on the playing line
-private val AUTO_SCROLL_RESUME_DELAY = 4.seconds
+// How long after a manual scroll settles the lyrics stay where they were put before re-centering
+private val AUTO_SCROLL_RESUME_DELAY = 2.5.seconds
 
 // How much a synchronized lyrics line shrinks while it is being pressed, so a tap is visible
 private const val PRESSED_LINE_SCALE = 0.94f
@@ -643,29 +644,34 @@ fun Lyrics(
                 var seekTrigger by remember { mutableIntStateOf(0) }
 
                 // Reading ahead means scrolling away from the playing line, so the automatic
-                // scrolling stands down while a drag is in progress and for a moment after it, then
-                // re-centers. Without the pause it would yank the list back mid-gesture.
+                // scrolling stands down while a user drag or fling is in progress and for a moment
+                // after it settles, then re-centers. Without tracking programmatic scrolls vs user
+                // scroll/fling, lifting a finger after a fling would start the resume timer early
+                // or let auto-scroll fight the fling.
+                var scrollInCode by remember(synchronizedLyrics) { mutableStateOf(false) }
                 val dragged by lazyListState.interactionSource.collectIsDraggedAsState()
-                var autoScroll by remember { mutableStateOf(true) }
+                val isManualScrolling by remember(lazyListState, dragged) {
+                    derivedStateOf { dragged || (lazyListState.isScrollInProgress && !scrollInCode) }
+                }
+                var autoScroll by remember(synchronizedLyrics) { mutableStateOf(true) }
 
-                LaunchedEffect(dragged) {
-                    if (dragged) autoScroll = false
-                    else if (!autoScroll) {
+                LaunchedEffect(isPlaying) {
+                    if (isPlaying && !isManualScrolling) {
+                        autoScroll = true
+                    }
+                }
+
+                LaunchedEffect(isManualScrolling, isPlaying) {
+                    if (isManualScrolling) {
+                        autoScroll = false
+                    } else if (!autoScroll && isPlaying) {
                         delay(AUTO_SCROLL_RESUME_DELAY)
                         autoScroll = true
                     }
                 }
 
-                LaunchedEffect(synchronizedLyrics, density, animatedHeight, seekTrigger, autoScroll) {
-                    if (!autoScroll) return@LaunchedEffect
+                LaunchedEffect(synchronizedLyrics) {
                     val currentSynchronizedLyrics = synchronizedLyrics ?: return@LaunchedEffect
-                    val centerOffset = with(density) { (-animatedHeight / 3).roundToPx() }
-
-                    lazyListState.animateScrollToItem(
-                        index = currentSynchronizedLyrics.index + 1,
-                        scrollOffset = centerOffset
-                    )
-
                     while (true) {
                         // Sleep until the next sentence is due instead of polling at 20 Hz; the
                         // cap keeps seeks and speed changes from stalling the scroll for long
@@ -678,12 +684,31 @@ fun Lyrics(
                                 ?.coerceIn(UPDATE_DELAY, MAX_UPDATE_DELAY)
                                 ?: MAX_UPDATE_DELAY
                         )
-                        if (!currentSynchronizedLyrics.update()) continue
+                        currentSynchronizedLyrics.update()
+                    }
+                }
 
+                LaunchedEffect(
+                    synchronizedLyrics,
+                    synchronizedLyrics?.index,
+                    density,
+                    animatedHeight,
+                    seekTrigger,
+                    autoScroll,
+                    isManualScrolling
+                ) {
+                    if (!autoScroll || isManualScrolling) return@LaunchedEffect
+                    val currentSynchronizedLyrics = synchronizedLyrics ?: return@LaunchedEffect
+                    val centerOffset = with(density) { (-animatedHeight / 3).roundToPx() }
+
+                    scrollInCode = true
+                    try {
                         lazyListState.animateScrollToItem(
                             index = currentSynchronizedLyrics.index + 1,
                             scrollOffset = centerOffset
                         )
+                    } finally {
+                        scrollInCode = false
                     }
                 }
 
@@ -729,6 +754,7 @@ fun Lyrics(
                                         .coerceAtLeast(0L)
                                 )
                                 synchronizedLyrics.update()
+                                autoScroll = true
                                 seekTrigger++
                             }
                             .graphicsLayer {
