@@ -13,6 +13,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -35,14 +36,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -69,7 +76,9 @@ import app.exmusic.exilonium.utils.forceSeekToNext
 import app.exmusic.exilonium.utils.forceSeekToPrevious
 import app.exmusic.exilonium.utils.secondary
 import app.exmusic.exilonium.utils.semiBold
+import app.exmusic.exilonium.utils.toast
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val DefaultOffset = 24.dp
@@ -378,6 +387,11 @@ private fun PlayButton(
 @Composable
 private fun MediaInfo(media: UiMedia) {
     val (colorPalette, typography) = LocalAppearance.current
+    val clipboardManager = LocalClipboard.current
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val hapticFeedback = LocalHapticFeedback.current
+    val copiedMessage = stringResource(R.string.copied_to_clipboard)
 
     var artistInfo: List<Info>? by remember { mutableStateOf(null) }
     var maxHeight by rememberSaveable { mutableIntStateOf(0) }
@@ -400,7 +414,19 @@ private fun MediaInfo(media: UiMedia) {
                 BasicText(
                     text = title,
                     style = typography.l.bold,
-                    maxLines = 1
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(6.dp.roundedShape)
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = {
+                                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                coroutineScope.launch {
+                                    clipboardManager.setText(title)
+                                    context.toast(copiedMessage)
+                                }
+                            }
+                        )
                 )
             }
         }
