@@ -138,6 +138,8 @@
     <string name="edit_lyrics">Edit lyrics</string>
     <string name="search_lyrics_online">Search lyrics online</string>
     <string name="refetch_lyrics">Fetch lyrics again</string>
+    <string name="refetch_thumbnail">Refetch thumbnail</string>
+    <string name="error_refetch_thumbnail">Failed to refetch thumbnail</string>
     <string name="pick_from_lrclib">Pick lyrics from lrclib.net</string>
     <string name="set_lyrics_start_offset">Set start offset</string>
     <string name="set_lyrics_start_offset_description">Offsets the synchronized lyrics by the current playback time</string>

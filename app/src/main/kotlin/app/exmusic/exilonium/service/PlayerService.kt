@@ -614,6 +614,11 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         maybeSavePlayerQueue()
     }
 
+    override fun onMediaMetadataChanged(mediaMetadata: androidx.media3.common.MediaMetadata) {
+        mediaItemState.update { player.currentMediaItem }
+        updateNotification()
+    }
+
     override fun onPlayerError(error: PlaybackException) {
         super.onPlayerError(error)
 

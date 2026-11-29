@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheSpan
@@ -44,11 +45,19 @@ import app.exmusic.exilonium.Database
 import app.exmusic.exilonium.LocalPlayerServiceBinder
 import app.exmusic.exilonium.R
 import app.exmusic.exilonium.models.Format
+import app.exmusic.exilonium.service.LOCAL_KEY_PREFIX
+import app.exmusic.exilonium.transaction
+import app.exmusic.exilonium.ui.components.themed.SecondaryTextButton
 import app.exmusic.exilonium.utils.color
 import app.exmusic.exilonium.utils.medium
+import app.exmusic.exilonium.utils.toast
+import app.exmusic.providers.innertube.Innertube
+import app.exmusic.providers.innertube.requests.song
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 @OptIn(UnstableApi::class)
@@ -181,6 +190,50 @@ fun StatsForNerds(
                     } ?: stringResource(R.string.unknown)
                 )
             }
+        }
+
+        if (!mediaId.startsWith(LOCAL_KEY_PREFIX)) {
+            var isRefetching by remember(mediaId) { mutableStateOf(false) }
+            val errorMsg = stringResource(R.string.error_refetch_thumbnail)
+
+            SecondaryTextButton(
+                text = stringResource(R.string.refetch_thumbnail),
+                enabled = !isRefetching,
+                onClick = {
+                    isRefetching = true
+                    coroutineScope.launch {
+                        val newUrl = withContext(Dispatchers.IO) {
+                            Innertube.song(mediaId)?.getOrNull()?.thumbnail?.url
+                        }
+                        if (newUrl != null) {
+                            transaction {
+                                Database.updateThumbnailUrl(mediaId, newUrl)
+                            }
+                            binder?.player?.let { player ->
+                                val newUri = newUrl.toUri()
+                                for (i in 0 until player.mediaItemCount) {
+                                    val item = player.getMediaItemAt(i)
+                                    if (item.mediaId == mediaId) {
+                                        player.replaceMediaItem(
+                                            i,
+                                            item.buildUpon()
+                                                .setMediaMetadata(
+                                                    item.mediaMetadata.buildUpon()
+                                                        .setArtworkUri(newUri)
+                                                        .build()
+                                                )
+                                                .build()
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            context.toast(errorMsg)
+                        }
+                        isRefetching = false
+                    }
+                }
+            )
         }
     }
 }
