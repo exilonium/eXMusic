@@ -132,7 +132,7 @@ nix develop
 
 - [ViTune](https://github.com/bartoostveen/ViTune) and [ViMusic](https://github.com/vfsfitvnm/ViMusic), the projects this one is built on.
 - [ZiMusic](https://github.com/Jigen-Ohtsusuki/ZiMusic), for the Aurora background idea.
-- [Metrolist](https://github.com/MetrolistGroup/Metrolist), for how it resolves YouTube Music streams.
+- [Metrolist](https://github.com/MetrolistGroup/Metrolist), for how it resolves YouTube Music streams and quick picks.
 - [YouTube-Internal-Clients](https://github.com/zerodytrash/YouTube-Internal-Clients), for the client endpoint reference.
 - [ionicons](https://github.com/ionic-team/ionicons), for the icon set.
 
