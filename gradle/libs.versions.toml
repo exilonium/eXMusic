@@ -4,12 +4,12 @@ ksp = "2.3.14"
 
 #noinspection UnusedVersionCatalogEntry
 jvm = "25"
-agp = "9.5.2"
+agp = "9.5.3"
 
 room = "2.8.5"
 media3 = "1.11.1"
-ktor = "3.6.1"
-detekt = "2.0.0-alpha.6"
+ktor = "3.6.2"
+detekt = "2.0.0-alpha.7"
 workmanager = "2.12.0"
 credentials = "1.6.0"
 coil = "3.6.3"
@@ -76,7 +76,7 @@ ktor_serialization_json = { module = "io.ktor:ktor-serialization-kotlinx-json", 
 slf4j = { module = "org.slf4j:slf4j-api", version = "2.0.20" }
 logback = { module = "com.github.tony19:logback-android", version = "3.0.0" }
 
-brotli = { module = "org.brotli:dec", version = "1.2.1-unstable-2026-11-20" }
+brotli = { module = "org.brotli:dec", version = "1.2.1-unstable-2026-11-25" }
 palette = { module = "androidx.palette:palette", version = "1.1.0" }
 monet = { module = "com.github.KieronQuinn:MonetCompat", version = "0.4.1" }
 
