@@ -122,9 +122,11 @@ import coil3.bitmapFactoryExifOrientationStrategy
 import coil3.decode.ExifOrientationStrategy
 import coil3.disk.DiskCache
 import coil3.disk.directory
+import coil3.intercept.Interceptor
 import coil3.memory.MemoryCache
 import coil3.network.CacheStrategy
 import coil3.network.ktor3.KtorNetworkFetcherFactory
+import coil3.request.SuccessResult
 import coil3.request.crossfade
 import coil3.util.DebugLogger
 import com.chaquo.python.Python
@@ -558,6 +560,32 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
     override fun newImageLoader(context: PlatformContext) = ImageLoader.Builder(this)
         .crossfade(true)
         .components {
+            // Upgrade YouTube video thumbnails (i.ytimg.com) once per videoId and persist the winner
+            add(
+                Interceptor { chain ->
+                    val url = chain.request.data.toString()
+                    val match = YTIMG_THUMBNAIL_REGEX.matchEntire(url)
+                        ?: return@Interceptor chain.proceed()
+
+                    val videoId = match.groupValues[1]
+                    if (url.endsWith("/maxresdefault.jpg")) return@Interceptor chain.proceed()
+
+                    for (quality in YTIMG_QUALITIES) {
+                        val candidate = "https://i.ytimg.com/vi/$videoId/$quality.jpg"
+                        val result = chain.withRequest(
+                            chain.request.newBuilder().data(candidate).build()
+                        ).proceed()
+                        if (result is SuccessResult) {
+                            if (candidate != url) query {
+                                Database.updateThumbnailUrl(videoId, candidate)
+                            }
+                            return@Interceptor result
+                        }
+                    }
+
+                    chain.proceed()
+                }
+            )
             // Google's image CDN can take >10s to derive an uncached artwork variant, which
             // outlives the engine's default socket timeout and permanently blanks the thumbnail
             add(
@@ -597,6 +625,11 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
     override val workManagerConfiguration = Configuration.Builder()
         .setMinimumLoggingLevel(if (BuildConfig.DEBUG) Log.DEBUG else Log.INFO)
         .build()
+
+    private companion object {
+        val YTIMG_THUMBNAIL_REGEX = Regex("""^https://i\.ytimg\.com/vi/([^/]+)/[^/?]+(\?.*)?$""")
+        val YTIMG_QUALITIES = listOf("maxresdefault", "hq720", "sddefault", "hqdefault")
+    }
 }
 
 object Dependencies {
