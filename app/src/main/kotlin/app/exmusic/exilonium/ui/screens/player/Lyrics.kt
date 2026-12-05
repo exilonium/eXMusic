@@ -60,11 +60,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -74,6 +76,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
@@ -142,58 +145,139 @@ private val AUTO_SCROLL_RESUME_DELAY = 2.5.seconds
 // How much a synchronized lyrics line shrinks while it is being pressed, so a tap is visible
 private const val PRESSED_LINE_SCALE = 0.94f
 
+private val WIPE_FEATHER = 30.dp
+
 private data class WordCharRange(
     val word: LyricWord,
     val startOffset: Int,
     val endOffset: Int
 )
 
-private fun calculateWipeX(
-    layout: TextLayoutResult,
-    activeRange: WordCharRange,
-    currentPos: Long,
-    isWiping: Boolean
-): Float {
-    val trimmedLength = activeRange.word.text.trimEnd().length.coerceAtLeast(1)
-    val glyphEndOffset = (activeRange.startOffset + trimmedLength).coerceAtMost(layout.layoutInput.text.length)
-    val wordEndX = layout.getHorizontalPosition(glyphEndOffset, true)
-    if (!isWiping) return wordEndX
+private fun TextLayoutResult.xOn(offset: Int, visualLine: Int): Float {
+    val lineStart = getLineStart(visualLine)
+    val lineEndVisible = getLineEnd(visualLine, visibleEnd = true)
+    val lineLeft = getLineLeft(visualLine)
+    val lineRight = getLineRight(visualLine)
+    val safeOffset = lineStart.coerceIn(0, (layoutInput.text.length - 1).coerceAtLeast(0))
+    val rtl = getParagraphDirection(safeOffset) == ResolvedTextDirection.Rtl
 
-    val duration = (activeRange.word.endMs - activeRange.word.startMs).coerceAtLeast(1L)
-    val progress = ((currentPos - activeRange.word.startMs).toFloat() / duration).coerceIn(0f, 1f)
-    val wordStartX = layout.getHorizontalPosition(activeRange.startOffset, true)
-    return wordStartX + (wordEndX - wordStartX) * progress
+    return when {
+        offset <= lineStart -> if (rtl) lineRight else lineLeft
+        offset >= lineEndVisible -> if (rtl) lineLeft else lineRight
+        else -> getHorizontalPosition(offset, true)
+    }
 }
 
-private fun buildWipePath(
-    path: Path,
+private fun revealedChars(wordRanges: List<WordCharRange>, currentPos: Long): Float {
+    val activeIndex = wordRanges.indexOfLast { currentPos >= it.word.startMs }
+    if (activeIndex == -1) return 0f
+    val active = wordRanges[activeIndex]
+    if (currentPos >= active.word.endMs) return active.endOffset.toFloat()
+
+    val trimmedLen = active.word.text.trimEnd().length.coerceAtLeast(1)
+    val glyphEnd = (active.startOffset + trimmedLen).coerceAtMost(active.endOffset)
+    val duration = (active.word.endMs - active.word.startMs).coerceAtLeast(1L)
+    val progress = ((currentPos - active.word.startMs).toFloat() / duration).coerceIn(0f, 1f)
+    return active.startOffset + (glyphEnd - active.startOffset) * progress
+}
+
+private fun ContentDrawScope.sweepVisualLine(
+    layout: TextLayoutResult,
+    visualLine: Int,
+    revealedChars: Float,
+    rtl: Boolean,
+    maxFeatherPx: Float
+) {
+    val lineStart = layout.getLineStart(visualLine)
+    val lineLeft = layout.getLineLeft(visualLine)
+    val lineRight = layout.getLineRight(visualLine)
+    val textLen = layout.layoutInput.text.length
+    val cut = revealedChars < layout.getLineEnd(visualLine, visibleEnd = false)
+    val charPos = if (cut) {
+        val base = revealedChars.toInt().coerceIn(lineStart, textLen)
+        val frac = (revealedChars - base).coerceIn(0f, 1f)
+        val x0 = layout.xOn(base, visualLine)
+        val x1 = layout.xOn((base + 1).coerceAtMost(textLen), visualLine)
+        (x0 + (x1 - x0) * frac).coerceIn(lineLeft, lineRight)
+    } else {
+        if (rtl) lineLeft else lineRight
+    }
+
+    val featherPx = if (cut) {
+        minOf(maxFeatherPx, if (rtl) lineRight - charPos else charPos - lineLeft)
+    } else 0f
+    val lead = if (rtl) {
+        (charPos - featherPx).coerceAtLeast(lineLeft)
+    } else {
+        (charPos + featherPx).coerceAtMost(lineRight)
+    }
+    val (clipLeft, clipRight) = if (rtl) lead to lineRight else lineLeft to lead
+    if (clipLeft >= clipRight) return
+
+    val top = layout.getLineTop(visualLine)
+    val bottom = layout.getLineBottom(visualLine)
+    clipRect(clipLeft, top, clipRight, bottom) {
+        this@sweepVisualLine.drawContent()
+    }
+
+    if (featherPx < 0.5f) return
+    clipRect(top = top, bottom = bottom) {
+        drawRect(
+            brush = Brush.horizontalGradient(
+                0f to Color.White,
+                1f to Color.Transparent,
+                startX = charPos,
+                endX = if (rtl) charPos - featherPx else charPos + featherPx
+            ),
+            blendMode = BlendMode.DstIn
+        )
+    }
+}
+
+private fun ContentDrawScope.sweepTo(layout: TextLayoutResult, revealedChars: Float) {
+    if (revealedChars <= 0f) return
+    if (revealedChars >= layout.layoutInput.text.length) {
+        drawContent()
+        return
+    }
+
+    val safeOffset = layout.getLineStart(0).coerceIn(0, (layout.layoutInput.text.length - 1).coerceAtLeast(0))
+    val rtl = layout.getParagraphDirection(safeOffset) == ResolvedTextDirection.Rtl
+    val maxFeatherPx = WIPE_FEATHER.toPx()
+
+    for (visualLine in 0 until layout.lineCount) {
+        if (revealedChars <= layout.getLineStart(visualLine)) break
+        sweepVisualLine(layout, visualLine, revealedChars, rtl, maxFeatherPx)
+    }
+}
+
+private fun ContentDrawScope.drawPerWordWipe(
     layout: TextLayoutResult,
     wordRanges: List<WordCharRange>,
     currentPos: Long
 ) {
-    // Clip per word so overlapping, out-of-order, or backward-jumping word timestamps
-    // only highlight words that have actually started at currentPos.
     for (range in wordRanges) {
         if (currentPos < range.word.startMs) continue
-
         val startLine = layout.getLineForOffset(range.startOffset)
-        val lastCharOffset = (range.endOffset - 1).coerceAtLeast(range.startOffset)
-        val endLine = layout.getLineForOffset(lastCharOffset)
-        val isWiping = currentPos < range.word.endMs
-        val wipeX = calculateWipeX(layout, range, currentPos, isWiping)
-        val startX = layout.getHorizontalPosition(range.startOffset, true)
+        val endLine = layout.getLineForOffset((range.endOffset - 1).coerceAtLeast(range.startOffset))
+        val duration = (range.word.endMs - range.word.startMs).coerceAtLeast(1L)
+        val progress = ((currentPos - range.word.startMs).toFloat() / duration).coerceIn(0f, 1f)
+        val trimmedLen = range.word.text.trimEnd().length.coerceAtLeast(1)
+        val glyphEnd = (range.startOffset + trimmedLen).coerceAtMost(layout.layoutInput.text.length)
 
         for (l in startLine..endLine) {
-            val left = if (l == startLine) startX else layout.getLineLeft(l)
-            val right = if (l == endLine) wipeX else layout.getLineRight(l)
-            path.addRect(
-                Rect(
-                    left = minOf(left, right),
-                    top = layout.getLineTop(l),
-                    right = maxOf(left, right),
-                    bottom = layout.getLineBottom(l)
-                )
-            )
+            val startX = if (l == startLine) layout.xOn(range.startOffset, l) else layout.getLineLeft(l)
+            val endX = if (l == endLine) layout.xOn(glyphEnd, l) else layout.getLineRight(l)
+            val wipeX = if (currentPos < range.word.endMs && l == endLine) {
+                startX + (endX - startX) * progress
+            } else endX
+            val clipLeft = minOf(startX, wipeX)
+            val clipRight = maxOf(startX, wipeX)
+            if (clipRight > clipLeft) {
+                clipRect(clipLeft, layout.getLineTop(l), clipRight, layout.getLineBottom(l)) {
+                    this@drawPerWordWipe.drawContent()
+                }
+            }
         }
     }
 }
@@ -217,22 +301,26 @@ private fun WordSyncedLyricLine(
             return@LaunchedEffect
         }
 
-        var lastRealtime = SystemClock.elapsedRealtime()
-        var lastPlayerPos = currentPositionProvider()
+        var lastFrameMs = SystemClock.elapsedRealtime()
+        var currentPos = currentPositionProvider().toDouble()
+        position = currentPos.toLong()
 
         while (true) {
             withFrameMillis {
                 val now = SystemClock.elapsedRealtime()
-                val freshPos = currentPositionProvider()
+                val dt = (now - lastFrameMs).coerceAtLeast(0L)
+                lastFrameMs = now
 
-                if (freshPos != lastPlayerPos) {
-                    lastPlayerPos = freshPos
-                    lastRealtime = now
-                    position = freshPos
+                val freshPos = currentPositionProvider().toDouble()
+                val error = freshPos - currentPos
+                if (kotlin.math.abs(error) > 300.0) {
+                    currentPos = freshPos
                 } else {
-                    val dt = now - lastRealtime
-                    position = lastPlayerPos + (dt * currentPlaybackSpeed).toLong()
+                    val step = dt * currentPlaybackSpeed.toDouble()
+                    val closing = error * (dt / (dt + 600.0))
+                    currentPos += step + closing.coerceIn(-0.5 * step, 0.25 * step)
                 }
+                position = currentPos.toLong()
             }
         }
     }
@@ -265,9 +353,11 @@ private fun WordSyncedLyricLine(
     }
 
     var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
-    val clipPath = remember { Path() }
     val minStartMs = remember(wordRanges) { wordRanges.minOf { it.word.startMs } }
     val maxEndMs = remember(wordRanges) { wordRanges.maxOf { it.word.endMs } }
+    val isMonotonic = remember(wordRanges) {
+        wordRanges.zipWithNext().all { (a, b) -> a.word.startMs <= b.word.startMs }
+    }
 
     Box(
         modifier = modifier,
@@ -282,24 +372,22 @@ private fun WordSyncedLyricLine(
         BasicText(
             text = sentence.text,
             style = textStyle.color(Color.White),
-            modifier = Modifier.drawWithContent {
-                val layout = textLayoutResult
-                val currentPos = if (isPlaying) position else positionProvider()
-                if (layout == null || currentPos < minStartMs) {
-                    return@drawWithContent
+            modifier = Modifier
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    val layout = textLayoutResult
+                    val currentPos = if (isPlaying) position else positionProvider()
+                    if (layout == null || currentPos < minStartMs) return@drawWithContent
+                    if (currentPos >= maxEndMs) {
+                        drawContent()
+                        return@drawWithContent
+                    }
+                    if (isMonotonic) {
+                        sweepTo(layout, revealedChars(wordRanges, currentPos))
+                    } else {
+                        drawPerWordWipe(layout, wordRanges, currentPos)
+                    }
                 }
-
-                if (currentPos >= maxEndMs) {
-                    drawContent()
-                    return@drawWithContent
-                }
-
-                clipPath.reset()
-                buildWipePath(clipPath, layout, wordRanges, currentPos)
-                clipPath(clipPath) {
-                    this@drawWithContent.drawContent()
-                }
-            }
         )
     }
 }
