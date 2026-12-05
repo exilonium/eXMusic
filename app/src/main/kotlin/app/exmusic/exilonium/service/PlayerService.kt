@@ -49,6 +49,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.Cache
+import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
@@ -1674,18 +1675,17 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 return spec.subrange(0, length)
             }
 
-            if (
-                dataSpec.isLocal || (
-                    chunkLength != null && cache.isCached(
-                        /* key = */
-                        mediaId,
-                        /* position = */
-                        dataSpec.position,
-                        /* length = */
-                        chunkLength
-                    )
-                    )
-            ) {
+            val cachedLength = ContentMetadata.getContentLength(cache.getContentMetadata(mediaId))
+            val remainingCached = if (cachedLength != C.LENGTH_UNSET.toLong()) {
+                (cachedLength - dataSpec.position).coerceAtLeast(0L)
+            } else null
+            val requestedLength = dataSpec.length.takeIf { it != C.LENGTH_UNSET.toLong() }
+            val checkLength = listOfNotNull(chunkLength, requestedLength, remainingCached).minOrNull()
+            val isCachedRange =
+                (remainingCached != null && dataSpec.position >= cachedLength) ||
+                    (checkLength != null && checkLength > 0L && cache.isCached(mediaId, dataSpec.position, checkLength))
+
+            if (dataSpec.isLocal || isCachedRange) {
                 dataSpec
             } else {
                 uriCache[mediaId]?.let { cachedUri ->
