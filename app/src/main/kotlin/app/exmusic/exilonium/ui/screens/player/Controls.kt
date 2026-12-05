@@ -43,11 +43,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -64,6 +62,7 @@ import app.exmusic.exilonium.LocalPlayerServiceBinder
 import app.exmusic.exilonium.R
 import app.exmusic.exilonium.models.Info
 import app.exmusic.exilonium.models.ui.UiMedia
+import app.exmusic.exilonium.preferences.AppearancePreferences
 import app.exmusic.exilonium.preferences.PlayerPreferences
 import app.exmusic.exilonium.service.PlayerService
 import app.exmusic.exilonium.ui.components.FadingRow
@@ -390,7 +389,6 @@ private fun MediaInfo(media: UiMedia) {
     val clipboardManager = LocalClipboard.current
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val hapticFeedback = LocalHapticFeedback.current
     val copiedMessage = stringResource(R.string.copied_to_clipboard)
 
     var artistInfo: List<Info>? by remember { mutableStateOf(null) }
@@ -418,9 +416,9 @@ private fun MediaInfo(media: UiMedia) {
                     modifier = Modifier
                         .clip(6.dp.roundedShape)
                         .combinedClickable(
+                            hapticFeedbackEnabled = AppearancePreferences.hapticFeedback,
                             onClick = {},
                             onLongClick = {
-                                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                                 coroutineScope.launch {
                                     clipboardManager.setText(title)
                                     context.toast(copiedMessage)
