@@ -2,8 +2,13 @@ package app.exmusic.exilonium.ui.screens.player
 
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -14,9 +19,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -46,6 +54,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -60,11 +69,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -91,6 +102,7 @@ import app.exmusic.exilonium.Database
 import app.exmusic.exilonium.LocalPlayerServiceBinder
 import app.exmusic.exilonium.R
 import app.exmusic.exilonium.models.Lyrics
+import app.exmusic.exilonium.preferences.AppearancePreferences
 import app.exmusic.exilonium.preferences.PlayerPreferences
 import app.exmusic.exilonium.query
 import app.exmusic.exilonium.service.LOCAL_KEY_PREFIX
@@ -98,6 +110,7 @@ import app.exmusic.exilonium.transaction
 import app.exmusic.exilonium.ui.components.LocalMenuState
 import app.exmusic.exilonium.ui.components.themed.CircularProgressIndicator
 import app.exmusic.exilonium.ui.components.themed.DefaultDialog
+import app.exmusic.exilonium.ui.components.themed.DialogTextButton
 import app.exmusic.exilonium.ui.components.themed.Menu
 import app.exmusic.exilonium.ui.components.themed.MenuEntry
 import app.exmusic.exilonium.ui.components.themed.TextField
@@ -133,6 +146,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.cancellable
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
+import java.util.Locale
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -456,6 +472,7 @@ fun Lyrics(
 
     var editing by remember(mediaId, shouldShowSynchronizedLyrics) { mutableStateOf(false) }
     var picking by remember(mediaId, shouldShowSynchronizedLyrics) { mutableStateOf(false) }
+    var adjustingOffset by remember(mediaId, shouldShowSynchronizedLyrics) { mutableStateOf(false) }
     var error by remember(mediaId, shouldShowSynchronizedLyrics) { mutableStateOf(false) }
 
     val text = remember(lyrics, showSynchronizedLyrics) {
@@ -621,6 +638,34 @@ fun Lyrics(
             }
         }
     )
+
+    if (adjustingOffset && shouldShowSynchronizedLyrics) {
+        val currentLyrics = lyrics
+        if (currentLyrics != null) {
+            val savedStartTime = remember(adjustingOffset) { currentLyrics.startTime }
+            LyricsOffsetDialog(
+                initialOffsetMs = (-(savedStartTime ?: 0L)).coerceIn(-MAX_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS),
+                onOffsetChange = { newOffsetMs ->
+                    lyrics = currentLyrics.copy(startTime = if (newOffsetMs == 0L) null else -newOffsetMs)
+                },
+                onDismiss = {
+                    lyrics = currentLyrics.copy(startTime = savedStartTime)
+                    adjustingOffset = false
+                },
+                onSave = { finalOffsetMs ->
+                    val newStartTime = if (finalOffsetMs == 0L) null else -finalOffsetMs
+                    lyrics = currentLyrics.copy(startTime = newStartTime)
+                    query {
+                        currentEnsureSongInserted()
+                        Database.upsert(currentLyrics.copy(startTime = newStartTime))
+                    }
+                    adjustingOffset = false
+                }
+            )
+        } else {
+            adjustingOffset = false
+        }
+    }
 
     if (picking && shouldShowSynchronizedLyrics) {
         var query by rememberSaveable {
@@ -1103,17 +1148,13 @@ fun Lyrics(
                                         MenuEntry(
                                             icon = R.drawable.play_skip_forward,
                                             text = stringResource(R.string.set_lyrics_start_offset),
-                                            secondaryText = stringResource(
-                                                R.string.set_lyrics_start_offset_description
-                                            ),
+                                            secondaryText = lyrics?.startTime
+                                                ?.takeIf { it != 0L }
+                                                ?.let { formatOffsetLabel(-it) }
+                                                ?: stringResource(R.string.set_lyrics_start_offset_description),
                                             onClick = {
                                                 menuState.hide()
-                                                lyrics?.let {
-                                                    val startTime = binder?.player?.currentPosition
-                                                    query {
-                                                        Database.upsert(it.copy(startTime = startTime))
-                                                    }
-                                                }
+                                                adjustingOffset = true
                                             }
                                         )
                                     }
@@ -1130,6 +1171,206 @@ fun Lyrics(
                 )
             }
         }
+    }
+}
+
+private const val MAX_LYRICS_OFFSET_MS = 20_000L
+private const val OFFSET_STEP_MS = 100L
+
+private fun formatOffsetLabel(offsetMs: Long): String =
+    if (offsetMs == 0L) "0.0 s"
+    else String.format(Locale.ROOT, "%+.1f s", offsetMs / 1000f)
+
+@Composable
+private fun OffsetRimDial(
+    offsetMs: Long,
+    onOffsetChange: (Long) -> Unit,
+    onTick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val (colorPalette, _, _, thumbnailShape) = LocalAppearance.current
+    var rawOffset by remember { mutableFloatStateOf(offsetMs.toFloat()) }
+    var lastSnapped by remember { mutableLongStateOf(offsetMs) }
+    val currentOnChange by rememberUpdatedState(onOffsetChange)
+
+    LaunchedEffect(offsetMs) {
+        if (kotlin.math.abs(rawOffset - offsetMs) >= OFFSET_STEP_MS) {
+            rawOffset = offsetMs.toFloat()
+            lastSnapped = offsetMs
+        }
+    }
+
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .clip(thumbnailShape)
+            .background(colorPalette.background0)
+            .border(1.dp, colorPalette.background2, thumbnailShape)
+            .pointerInput(Unit) {
+                val stepPx = 10.dp.toPx()
+                val max = MAX_LYRICS_OFFSET_MS.toFloat()
+                detectHorizontalDragGestures(
+                    onDragEnd = { rawOffset = lastSnapped.toFloat() }
+                ) { _, dragAmount ->
+                    rawOffset = (rawOffset - (dragAmount / stepPx) * OFFSET_STEP_MS).coerceIn(-max, max)
+                    val snapped = (rawOffset / OFFSET_STEP_MS).roundToLong() * OFFSET_STEP_MS
+                    if (snapped != lastSnapped) {
+                        lastSnapped = snapped
+                        onTick()
+                        currentOnChange(snapped)
+                    }
+                }
+            }
+    ) {
+        val stepPx = 10.dp.toPx()
+        val centerX = size.width / 2f
+        val centerTick = rawOffset / OFFSET_STEP_MS
+        val halfVisible = (centerX / stepPx).toInt() + 2
+        val maxTick = (MAX_LYRICS_OFFSET_MS / OFFSET_STEP_MS).toInt()
+
+        val startTick = (centerTick.roundToInt() - halfVisible).coerceAtLeast(-maxTick)
+        val endTick = (centerTick.roundToInt() + halfVisible).coerceAtMost(maxTick)
+
+        for (tick in startTick..endTick) {
+            val x = centerX + (tick - centerTick) * stepPx
+            val dist = (kotlin.math.abs(x - centerX) / centerX).coerceIn(0f, 1f)
+            val (height, stroke, color) = when {
+                tick % 10 == 0 -> Triple(26.dp.toPx(), 2.dp.toPx(), colorPalette.text)
+                tick % 5 == 0 -> Triple(18.dp.toPx(), 1.5.dp.toPx(), colorPalette.textSecondary)
+                else -> Triple(10.dp.toPx(), 1.dp.toPx(), colorPalette.textDisabled)
+            }
+            val topY = (size.height - height) / 2f
+            drawLine(
+                color = color.copy(alpha = (1f - dist * dist).coerceIn(0f, 1f)),
+                start = Offset(x, topY),
+                end = Offset(x, topY + height),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round
+            )
+        }
+
+        val needleHeight = 38.dp.toPx()
+        val needleTop = (size.height - needleHeight) / 2f
+        drawLine(
+            color = colorPalette.accent,
+            start = Offset(centerX, needleTop),
+            end = Offset(centerX, needleTop + needleHeight),
+            strokeWidth = 3.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+@Composable
+fun LyricsOffsetDialog(
+    initialOffsetMs: Long,
+    onOffsetChange: (Long) -> Unit,
+    onDismiss: () -> Unit,
+    onSave: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) = DefaultDialog(
+    onDismiss = onDismiss,
+    horizontalPadding = 20.dp,
+    modifier = modifier
+) {
+    val (colorPalette, typography, _, thumbnailShape) = LocalAppearance.current
+    val context = LocalContext.current
+    val vibrator = remember(context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+        } else @Suppress("DEPRECATION") context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+    }
+    val onTick = remember(vibrator) {
+        val effect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            VibrationEffect.createOneShot(12L, VibrationEffect.DEFAULT_AMPLITUDE)
+        } else null
+        {
+            if (AppearancePreferences.hapticFeedback && vibrator?.hasVibrator() == true) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && effect != null) vibrator.vibrate(effect)
+                else @Suppress("DEPRECATION") vibrator.vibrate(12L)
+            }
+        }
+    }
+    var offsetMs by remember { mutableLongStateOf(initialOffsetMs) }
+
+    @Composable
+    fun NudgeButton(label: String, deltaMs: Long) = BasicText(
+        text = label,
+        style = typography.xs.semiBold,
+        modifier = Modifier
+            .clip(thumbnailShape)
+            .background(colorPalette.background2)
+            .clickable {
+                val next = (offsetMs + deltaMs).coerceIn(-MAX_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)
+                if (next != offsetMs) {
+                    offsetMs = next
+                    onTick()
+                    onOffsetChange(next)
+                }
+            }
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    )
+
+    BasicText(
+        text = stringResource(R.string.set_lyrics_start_offset),
+        style = typography.m.semiBold
+    )
+    Spacer(modifier = Modifier.height(12.dp))
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        NudgeButton("-0.1s", -OFFSET_STEP_MS)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            BasicText(
+                text = formatOffsetLabel(offsetMs),
+                style = typography.l.semiBold.copy(fontFeatureSettings = "tnum")
+            )
+            BasicText(
+                text = when {
+                    offsetMs > 0L -> "Earlier"
+                    offsetMs < 0L -> "Later"
+                    else -> "Default"
+                },
+                style = typography.xxs.medium.color(colorPalette.textSecondary)
+            )
+        }
+        NudgeButton("+0.1s", OFFSET_STEP_MS)
+    }
+
+    Spacer(modifier = Modifier.height(16.dp))
+
+    OffsetRimDial(
+        offsetMs = offsetMs,
+        onOffsetChange = {
+            offsetMs = it
+            onOffsetChange(it)
+        },
+        onTick = onTick
+    )
+
+    Spacer(modifier = Modifier.height(16.dp))
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        DialogTextButton(
+            text = stringResource(R.string.reset),
+            onClick = {
+                offsetMs = 0L
+                onOffsetChange(0L)
+                onSave(0L)
+            }
+        )
+        DialogTextButton(
+            text = stringResource(R.string.done),
+            primary = true,
+            onClick = { onSave(offsetMs) }
+        )
     }
 }
 
