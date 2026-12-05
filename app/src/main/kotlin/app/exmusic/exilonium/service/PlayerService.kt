@@ -1683,7 +1683,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 (cachedLength - dataSpec.position).coerceAtLeast(0L)
             } else null
             val requestedLength = dataSpec.length.takeIf { it != C.LENGTH_UNSET.toLong() }
-            val checkLength = listOfNotNull(chunkLength, requestedLength, remainingCached).minOrNull()
+            val checkLength = listOfNotNull(requestedLength, remainingCached).minOrNull()
             val isCachedRange =
                 (remainingCached != null && dataSpec.position >= cachedLength) ||
                     (checkLength != null && checkLength > 0L && cache.isCached(mediaId, dataSpec.position, checkLength))
