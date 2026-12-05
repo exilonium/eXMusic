@@ -173,11 +173,9 @@ object ServiceNotifications : NotificationChannels() {
     val autoSkip by channel(
         name = "autoskip",
         description = R.string.skip_on_error,
-        importance = NotificationManagerCompat.IMPORTANCE_HIGH,
+        importance = NotificationManagerCompat.IMPORTANCE_LOW,
         singleNotification = true
-    ) {
-        setLightsEnabled(true).setVibrationEnabled(true)
-    }
+    )
 
     val updateDownload by channel(
         name = "update_download",
