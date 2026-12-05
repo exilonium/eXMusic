@@ -376,4 +376,6 @@
     <string name="auto_open_player">Abrir player</string>
     <string name="auto_open_player_description">Expandir automaticamente o player ao tocar em uma música</string>
     <string name="pause_minimum_volume">Pausar no volume mínimo</string>
+    <string name="haptic_feedback">Ativar retorno tátil</string>
+    <string name="haptic_feedback_description">Vibrar em todo o app para gestos, busca e reordenação</string>
 </resources>

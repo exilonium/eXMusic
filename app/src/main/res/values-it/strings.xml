@@ -434,4 +434,6 @@
         <item quantity="other">%1$d brani</item>
         <item quantity="many">%1$d brani</item>
     </plurals>
+    <string name="haptic_feedback">Abilita feedback aptico</string>
+    <string name="haptic_feedback_description">Vibra in tutta l\'app per gesti, ricerca e riordino</string>
 </resources>

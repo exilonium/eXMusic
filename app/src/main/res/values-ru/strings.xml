@@ -368,4 +368,6 @@
         <item quantity="few">%1$d песни</item>
         <item quantity="many">%1$d песен</item>
     </plurals>
+    <string name="haptic_feedback">Включить тактильный отклик</string>
+    <string name="haptic_feedback_description">Вибрация по всему приложению при жестах, перемотке и изменении порядка</string>
 </resources>

@@ -369,4 +369,6 @@
         <item quantity="one">%1$d Lied</item>
         <item quantity="other">%1$d Lieder</item>
     </plurals>
+    <string name="haptic_feedback">Haptik aktivieren</string>
+    <string name="haptic_feedback_description">In der gesamten App bei Gesten, Suchen und Neuanordnen vibrieren</string>
 </resources>

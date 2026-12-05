@@ -344,4 +344,6 @@
         <item quantity="one">%1$d şarkı</item>
         <item quantity="other">%1$d şarkı</item>
     </plurals>
+    <string name="haptic_feedback">Dokunsal geri bildirimi etkinleştir</string>
+    <string name="haptic_feedback_description">Hareketler, sarma ve yeniden sıralama için uygulama genelinde titreşim ver</string>
 </resources>

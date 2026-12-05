@@ -346,4 +346,6 @@
     <plurals name="song_count_plural">
         <item quantity="other">%1$d 曲</item>
     </plurals>
+    <string name="haptic_feedback">触覚フィードバックを有効にする</string>
+    <string name="haptic_feedback_description">ジェスチャー、シーク、並び替え時にアプリ全体で振動させます</string>
 </resources>

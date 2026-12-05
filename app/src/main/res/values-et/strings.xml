@@ -365,4 +365,6 @@
         <item quantity="one">%1$d laul</item>
         <item quantity="other">%1$d laulu</item>
     </plurals>
+    <string name="haptic_feedback">Luba haptiline tagasiside</string>
+    <string name="haptic_feedback_description">Vibreeri kogu rakenduses žestide, kerimise ja ümberjärjestamise ajal</string>
 </resources>

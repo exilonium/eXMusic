@@ -372,4 +372,6 @@
         <item quantity="many">%1$d canciones</item>
         <item quantity="other">%1$d canciones</item>
     </plurals>
+    <string name="haptic_feedback">Activar vibración háptica</string>
+    <string name="haptic_feedback_description">Vibrar en toda la aplicación para gestos, búsqueda y reordenación</string>
 </resources>

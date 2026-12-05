@@ -361,4 +361,6 @@
         <item quantity="one">%1$d песма</item>
         <item quantity="other">%1$d песама</item>
     </plurals>
+    <string name="haptic_feedback">Омогући хаптику</string>
+    <string name="haptic_feedback_description">Вибрирај кроз апликацију за гестове, премотавање и промену редоследа</string>
 </resources>

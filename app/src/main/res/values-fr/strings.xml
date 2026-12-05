@@ -374,4 +374,6 @@
         <item quantity="many">%1$d titres</item>
         <item quantity="other">%1$d titres</item>
     </plurals>
+    <string name="haptic_feedback">Activer le retour haptique</string>
+    <string name="haptic_feedback_description">Vibrer dans toute l\'application pour les gestes, le défilement et la réorganisation</string>
 </resources>

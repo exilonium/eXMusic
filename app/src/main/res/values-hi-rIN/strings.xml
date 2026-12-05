@@ -373,4 +373,6 @@
         <item quantity="one">%1$d गाना</item>
         <item quantity="other">%1$d गीत</item>
     </plurals>
+    <string name="haptic_feedback">हैप्टिक्स सक्षम करें</string>
+    <string name="haptic_feedback_description">जेस्चर, स्क्रबिंग और पुनः क्रमबद्ध करने के लिए पूरे ऐप में वाइब्रेट करें</string>
 </resources>

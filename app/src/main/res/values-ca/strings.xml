@@ -372,4 +372,6 @@
         <item quantity="many">%1$d cançons</item>
         <item quantity="other">%1$d cançons</item>
     </plurals>
+    <string name="haptic_feedback">Activa la resposta hàptica</string>
+    <string name="haptic_feedback_description">Vibra a tota l\'aplicació per a gestos, desplaçament i reordenació</string>
 </resources>

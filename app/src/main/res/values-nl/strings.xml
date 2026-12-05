@@ -373,4 +373,6 @@
         <item quantity="one">%1$d nummer</item>
         <item quantity="other">%1$d nummers</item>
     </plurals>
+    <string name="haptic_feedback">Haptische feedback inschakelen</string>
+    <string name="haptic_feedback_description">Tril in de hele app bij gebaren, scrollen en opnieuw ordenen</string>
 </resources>

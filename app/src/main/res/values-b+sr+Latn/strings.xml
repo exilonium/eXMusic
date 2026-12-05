@@ -361,4 +361,6 @@
         <item quantity="one">%1$d pesma</item>
         <item quantity="other">%1$d pesama</item>
     </plurals>
+    <string name="haptic_feedback">Omogući haptiku</string>
+    <string name="haptic_feedback_description">Vibriraj kroz aplikaciju za gestove, premotavanje i promenu redosleda</string>
 </resources>
