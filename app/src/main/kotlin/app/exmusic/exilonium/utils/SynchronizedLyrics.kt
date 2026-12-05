@@ -87,7 +87,10 @@ object SynchronizedLyricsParser {
 
     fun hasWordSync(raw: String): Boolean {
         val trimmed = raw.trim()
-        return trimmed.startsWith("{") || enhancedWordRegex.containsMatchIn(trimmed)
+        if (trimmed.startsWith("{")) {
+            return parseJson(trimmed).sentences?.any { it.isWordSynced } == true
+        }
+        return enhancedWordRegex.containsMatchIn(trimmed)
     }
 
     fun extractPlainText(raw: String): String? {

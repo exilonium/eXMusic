@@ -322,15 +322,20 @@ object LyricsPlus {
                     add(launch { channel.send(fetchUnison(videoId)) })
                 }
             }
-            var result: String? = null
+            var wordSynced: String? = null
+            var fallback: String? = null
             repeat(jobs.size) {
                 val res = channel.receive()
-                if (res != null && result == null) {
-                    result = res
-                    jobs.forEach { it.cancel() }
+                if (res != null && wordSynced == null) {
+                    if (SynchronizedLyricsParser.hasWordSync(res)) {
+                        wordSynced = res
+                        jobs.forEach { it.cancel() }
+                    } else if (fallback == null) {
+                        fallback = res
+                    }
                 }
             }
-            result
+            wordSynced ?: fallback
         }
     }
 }
