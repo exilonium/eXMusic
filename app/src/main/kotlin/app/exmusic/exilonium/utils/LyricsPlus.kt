@@ -296,18 +296,32 @@ object LyricsPlus {
         return parseTtml(ttml)
     }
 
+    private fun fetchUnison(videoId: String): String? {
+        val raw = httpGet("https://unison.betterlyrics.org/lyrics?v=$videoId") ?: return null
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        if (!root.optBoolean("success", false)) return null
+        val data = root.optJSONObject("data") ?: return null
+        val ttml = data.optString("lyrics", "")
+        if (ttml.isBlank()) return null
+        return parseTtml(ttml)
+    }
+
     suspend fun fetchLyrics(
         title: String,
         artist: String,
-        durationSeconds: Long = 0L
+        durationSeconds: Long = 0L,
+        videoId: String? = null
     ): String? = withContext(Dispatchers.IO) {
         coroutineScope {
-            val channel = Channel<String?>(3)
-            val jobs = listOf(
-                launch { channel.send(fetchKpoe(title, artist, durationSeconds)) },
-                launch { channel.send(fetchLrcRedMatch(title, artist, durationSeconds)) },
-                launch { channel.send(fetchLrcred(title, artist, durationSeconds)) }
-            )
+            val channel = Channel<String?>(Channel.UNLIMITED)
+            val jobs = buildList {
+                add(launch { channel.send(fetchKpoe(title, artist, durationSeconds)) })
+                add(launch { channel.send(fetchLrcRedMatch(title, artist, durationSeconds)) })
+                add(launch { channel.send(fetchLrcred(title, artist, durationSeconds)) })
+                if (!videoId.isNullOrBlank()) {
+                    add(launch { channel.send(fetchUnison(videoId)) })
+                }
+            }
             var result: String? = null
             repeat(jobs.size) {
                 val res = channel.receive()

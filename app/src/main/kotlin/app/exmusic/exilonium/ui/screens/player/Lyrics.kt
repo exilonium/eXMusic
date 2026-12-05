@@ -436,7 +436,8 @@ fun Lyrics(
                             LyricsPlus.fetchLyrics(
                                 title = title,
                                 artist = artist,
-                                durationSeconds = durationSeconds
+                                durationSeconds = durationSeconds,
+                                videoId = mediaId.takeUnless { it.startsWith(LOCAL_KEY_PREFIX) }
                             )
                         } else null
 
