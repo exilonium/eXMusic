@@ -24,11 +24,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +55,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.cache.ContentMetadata
 import app.exmusic.core.ui.LocalAppearance
 import app.exmusic.core.ui.utils.roundedShape
 import app.exmusic.exilonium.models.ui.UiMedia
@@ -60,11 +64,20 @@ import app.exmusic.exilonium.preferences.PlayerPreferences
 import app.exmusic.exilonium.service.PlayerService
 import app.exmusic.exilonium.utils.formatAsDuration
 import app.exmusic.exilonium.utils.semiBold
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
 
 // TODO: de-couple from binder
 
+private fun Long.coerceInOrStart(range: ClosedRange<Long>): Long =
+    if (range.endInclusive < range.start) range.start else coerceIn(range)
+
+private fun ClosedRange<Long>.fractionOf(value: Long): Float =
+    if (endInclusive <= start) 0f
+    else ((value - start).toFloat() / (endInclusive - start)).coerceIn(0f, 1f)
+
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun SeekBar(
     binder: PlayerService.Binder,
@@ -81,26 +94,52 @@ fun SeekBar(
     range: ClosedRange<Long> = 0L..media.duration
 ) {
     var scrubbingPosition by remember(media) { mutableStateOf<Long?>(null) }
+    var pendingSeekTarget by remember(media) { mutableStateOf<Long?>(null) }
+
+    LaunchedEffect(position, pendingSeekTarget) {
+        val target = pendingSeekTarget ?: return@LaunchedEffect
+        if (kotlin.math.abs(position - target) < 1000L) {
+            pendingSeekTarget = null
+        } else {
+            delay(500L)
+            pendingSeekTarget = null
+        }
+    }
+
+    val effectiveTarget = (scrubbingPosition ?: pendingSeekTarget ?: position).coerceInOrStart(range)
     val animatedPosition by animateFloatAsState(
-        targetValue = scrubbingPosition?.toFloat() ?: position.toFloat(),
+        targetValue = effectiveTarget.toFloat(),
         label = ""
     )
 
+    val bufferedFraction = range.fractionOf(binder.player.bufferedPosition)
+    val diskCachedFraction = remember(media.id, position / 2000L) {
+        val contentLength = ContentMetadata.getContentLength(binder.cache.getContentMetadata(media.id))
+        if (contentLength > 0L) {
+            (binder.cache.getCachedBytes(media.id, 0L, contentLength).toFloat() / contentLength)
+                .coerceIn(0f, 1f)
+        } else 0f
+    }
+    val cachedFraction = maxOf(bufferedFraction, diskCachedFraction)
+
     var isDragging by remember { mutableStateOf(false) }
 
-    val onSeekStart: (Long) -> Unit = { scrubbingPosition = it }
+    val onSeekStart: (Long) -> Unit = { scrubbingPosition = it.coerceInOrStart(range) }
     val onSeek: (Long) -> Unit = { delta ->
         scrubbingPosition = if (media.duration == C.TIME_UNSET) null
-        else scrubbingPosition?.let { (it + delta).coerceIn(range) }
+        else scrubbingPosition?.let { (it + delta).coerceInOrStart(range) }
     }
     val onSeekEnd = {
-        scrubbingPosition?.let(binder.player::seekTo)
+        scrubbingPosition?.let {
+            pendingSeekTarget = it
+            binder.player.seekTo(it)
+        }
         scrubbingPosition = null
     }
 
     val innerModifier = modifier
         .pointerInput(range) {
-            if (range.endInclusive < range.start) return@pointerInput
+            if (range.endInclusive <= range.start) return@pointerInput
 
             detectDrags(
                 setIsDragging = { isDragging = it },
@@ -118,11 +157,13 @@ fun SeekBar(
             )
         }
 
+    val displayPosition = scrubbingPosition ?: pendingSeekTarget ?: animatedPosition.toLong()
     when (style) {
         PlayerPreferences.SeekBarStyle.Static -> {
             ClassicSeekBarBody(
-                position = scrubbingPosition ?: animatedPosition.toLong(),
+                position = displayPosition,
                 duration = media.duration,
+                cachedFraction = cachedFraction,
                 poiTimestamp = binder.poiTimestamp,
                 isDragging = isDragging,
                 color = color,
@@ -136,8 +177,9 @@ fun SeekBar(
 
         PlayerPreferences.SeekBarStyle.Wavy -> {
             WavySeekBarBody(
-                position = scrubbingPosition ?: animatedPosition.toLong(),
+                position = displayPosition,
                 duration = media.duration,
+                cachedFraction = cachedFraction,
                 poiTimestamp = binder.poiTimestamp,
                 isDragging = isDragging,
                 color = color,
@@ -156,6 +198,7 @@ fun SeekBar(
 private fun ClassicSeekBarBody(
     position: Long,
     duration: Long,
+    cachedFraction: Float,
     poiTimestamp: Long?,
     isDragging: Boolean,
     color: Color,
@@ -176,6 +219,7 @@ private fun ClassicSeekBarBody(
 
     val currentBarHeight by transition.animateDp(label = "") { if (it) scrubberRadius else barHeight }
     val currentScrubberRadius by transition.animateDp(label = "") { if (it) 0.dp else scrubberRadius }
+    val fraction = range.fractionOf(position)
 
     Box(
         modifier = modifier
@@ -183,9 +227,7 @@ private fun ClassicSeekBarBody(
             .drawWithContent {
                 drawContent()
 
-                val scrubberPosition =
-                    if (range.endInclusive < range.start) 0f
-                    else (position.toFloat() - range.start) / (range.endInclusive - range.start) * size.width
+                val scrubberPosition = fraction * size.width
 
                 drawCircle(
                     color = scrubberColor,
@@ -200,8 +242,7 @@ private fun ClassicSeekBarBody(
                 )
 
                 if (drawSteps) for (i in position + 1..range.endInclusive) {
-                    val stepPosition =
-                        (i.toFloat() - range.start) / (range.endInclusive - range.start) * size.width
+                    val stepPosition = range.fractionOf(i) * size.width
 
                     drawCircle(
                         color = scrubberColor,
@@ -220,10 +261,18 @@ private fun ClassicSeekBarBody(
                 .align(Alignment.Center)
         )
 
+        if (cachedFraction > fraction) Spacer(
+            modifier = Modifier
+                .height(currentBarHeight)
+                .fillMaxWidth(cachedFraction)
+                .background(color = color.copy(alpha = 0.28f), shape = shape)
+                .align(Alignment.CenterStart)
+        )
+
         Spacer(
             modifier = Modifier
                 .height(currentBarHeight)
-                .fillMaxWidth((position.toFloat() - range.start) / (range.endInclusive - range.start).toFloat())
+                .fillMaxWidth(fraction)
                 .background(color = color, shape = shape)
                 .align(Alignment.CenterStart)
         )
@@ -240,6 +289,7 @@ private fun ClassicSeekBarBody(
 private fun WavySeekBarBody(
     position: Long,
     duration: Long,
+    cachedFraction: Float,
     poiTimestamp: Long?,
     isDragging: Boolean,
     color: Color,
@@ -259,7 +309,7 @@ private fun WavySeekBarBody(
     val currentAmplitude by transition.animateDp(label = "") { if (it || !isActive) 0.dp else 2.dp }
     val currentScrubberHeight by transition.animateDp(label = "") { if (it) 20.dp else 15.dp }
 
-    val fraction = (position - range.start) / (range.endInclusive - range.start).toFloat()
+    val fraction = range.fractionOf(position)
 
     // The infinite transition keeps producing frames as long as it is composed, so only run it
     // while the wave is actually animating; when paused the amplitude is 0 and the wave is flat
@@ -306,6 +356,20 @@ private fun WavySeekBarBody(
                     .align(Alignment.CenterEnd)
             )
 
+            if (cachedFraction > fraction) Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .align(Alignment.Center)
+            ) {
+                drawLine(
+                    color = color.copy(alpha = 0.28f),
+                    start = Offset(x = fraction * size.width, y = center.y),
+                    end = Offset(x = cachedFraction * size.width, y = center.y),
+                    strokeWidth = size.height,
+                    cap = StrokeCap.Round
+                )
+            }
+
             // Reused across frames; allocating a fresh Path 60 times a second churns the GC
             val path = remember { Path() }
 
@@ -349,8 +413,10 @@ private suspend fun PointerInputScope.detectDrags(
 
     detectHorizontalDragGestures(
         onDragStart = { offset ->
+            if (size.width <= 0) return@detectHorizontalDragGestures
             setIsDragging(true)
-            onSeekStart((offset.x / size.width * (range.endInclusive - range.start).toFloat() + range.start).toLong())
+            val target = (offset.x / size.width * (range.endInclusive - range.start).toFloat() + range.start).toLong()
+            onSeekStart(target.coerceInOrStart(range))
         },
         onHorizontalDrag = { _, delta ->
             acc += delta / size.width * (range.endInclusive - range.start).toFloat()
@@ -379,13 +445,13 @@ private suspend fun PointerInputScope.detectTaps(
     onSeekStart: (updated: Long) -> Unit,
     onSeekEnd: () -> Unit
 ) {
-    if (range.endInclusive < range.start) return
+    if (range.endInclusive <= range.start) return
 
     detectTapGestures(
         onTap = { offset ->
-            onSeekStart(
-                (offset.x / size.width * (range.endInclusive - range.start).toFloat() + range.start).toLong()
-            )
+            if (size.width <= 0) return@detectTapGestures
+            val target = (offset.x / size.width * (range.endInclusive - range.start).toFloat() + range.start).toLong()
+            onSeekStart(target.coerceInOrStart(range))
             onSeekEnd()
         }
     )
@@ -397,8 +463,7 @@ private fun ContentDrawScope.drawScrubber(
     color: Color,
     height: Dp
 ) {
-    val scrubberPosition = if (range.endInclusive < range.start) 0f
-    else (position - range.start) / (range.endInclusive - range.start).toFloat() * size.width
+    val scrubberPosition = range.fractionOf(position) * size.width
 
     val widthPx = 5.dp.toPx()
     val heightPx = height.toPx()
@@ -423,8 +488,7 @@ private fun ContentDrawScope.drawPoi(
     color: Color,
     width: Dp = 4.dp
 ) {
-    val poiPosition = if (range.endInclusive < range.start) 0f
-    else (position - range.start) / (range.endInclusive - range.start).toFloat() * size.width
+    val poiPosition = range.fractionOf(position) * size.width
 
     val widthPx = width.toPx()
     drawRoundRect(
