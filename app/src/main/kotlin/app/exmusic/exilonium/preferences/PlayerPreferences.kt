@@ -40,9 +40,9 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var isShowingSynchronizedLyrics by boolean(true)
     var wordSyncedLyrics by boolean(true)
 
-    var isShowingPrevButtonCollapsed by boolean(false)
+    var isShowingPrevButtonCollapsed by boolean(true)
     var horizontalSwipeToClose by boolean(false)
-    var horizontalSwipeToRemoveItem by boolean(false)
+    var horizontalSwipeToRemoveItem by boolean(true)
 
     var playerLayout by enum(PlayerLayout.Classic)
     var seekBarStyle by enum(SeekBarStyle.Wavy)
