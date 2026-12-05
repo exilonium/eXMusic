@@ -37,7 +37,7 @@ object SongMatcher {
     )
 
     private val ARTIST_SEPARATORS =
-        Regex(",|&|;|/|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bwith\\b|\\bvs\\.?\\b")
+        Regex(""",|&|;|/|\bfeat\.?\b|\bft\.?\b|\bwith\b|\bvs\.?\b""")
     private val TITLE_EXTRAS = Regex("""[(\[].*?[)\]]|\s-\s.*""")
     private val PUNCTUATION = Regex("[^\\p{L}\\p{N}]+")
 

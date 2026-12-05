@@ -74,8 +74,8 @@ class SynchronizedLyrics(
 }
 
 object SynchronizedLyricsParser {
-    private val lyricRegex = "^\\[(\\d{1,2}):(\\d{2})(?:[.:](\\d{2,3}))?](.*)$".toRegex()
-    private val enhancedWordRegex = "<(\\d{1,2}):(\\d{2})(?:[.:](\\d{2,3}))?>".toRegex()
+    private val lyricRegex = """^\[(\d{1,2}):(\d{2})(?:[.:](\d{2,3}))?](.*)$""".toRegex()
+    private val enhancedWordRegex = """<(\d{1,2}):(\d{2})(?:[.:](\d{2,3}))?>""".toRegex()
 
     fun parse(raw: String): SynchronizedLyricsState {
         val trimmed = raw.trim()
