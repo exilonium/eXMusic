@@ -74,7 +74,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
@@ -170,29 +169,32 @@ private fun buildWipePath(
     path: Path,
     layout: TextLayoutResult,
     wordRanges: List<WordCharRange>,
-    currentPos: Long,
-    containerWidth: Float
+    currentPos: Long
 ) {
-    val activeIndex = wordRanges.indexOfLast { currentPos >= it.word.startMs }
-    if (activeIndex == -1) return
+    // Clip per word so overlapping, out-of-order, or backward-jumping word timestamps
+    // only highlight words that have actually started at currentPos.
+    for (range in wordRanges) {
+        if (currentPos < range.word.startMs) continue
 
-    val activeRange = wordRanges[activeIndex]
-    val activeLine = layout.getLineForOffset(activeRange.startOffset)
+        val startLine = layout.getLineForOffset(range.startOffset)
+        val lastCharOffset = (range.endOffset - 1).coerceAtLeast(range.startOffset)
+        val endLine = layout.getLineForOffset(lastCharOffset)
+        val isWiping = currentPos < range.word.endMs
+        val wipeX = calculateWipeX(layout, range, currentPos, isWiping)
+        val startX = layout.getHorizontalPosition(range.startOffset, true)
 
-    for (l in 0 until activeLine) {
-        path.addRect(Rect(0f, layout.getLineTop(l), containerWidth, layout.getLineBottom(l)))
-    }
-
-    val isWiping = currentPos < activeRange.word.endMs
-    val wipeX = calculateWipeX(layout, activeRange, currentPos, isWiping)
-    val lineTop = layout.getLineTop(activeLine)
-    val lineBottom = layout.getLineBottom(activeLine)
-    val isRtl = layout.getParagraphDirection(activeRange.startOffset) == ResolvedTextDirection.Rtl
-
-    if (!isRtl) {
-        path.addRect(Rect(0f, lineTop, wipeX.coerceAtLeast(0f), lineBottom))
-    } else {
-        path.addRect(Rect(wipeX.coerceAtMost(containerWidth), lineTop, containerWidth, lineBottom))
+        for (l in startLine..endLine) {
+            val left = if (l == startLine) startX else layout.getLineLeft(l)
+            val right = if (l == endLine) wipeX else layout.getLineRight(l)
+            path.addRect(
+                Rect(
+                    left = minOf(left, right),
+                    top = layout.getLineTop(l),
+                    right = maxOf(left, right),
+                    bottom = layout.getLineBottom(l)
+                )
+            )
+        }
     }
 }
 
@@ -264,6 +266,8 @@ private fun WordSyncedLyricLine(
 
     var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
     val clipPath = remember { Path() }
+    val minStartMs = remember(wordRanges) { wordRanges.minOf { it.word.startMs } }
+    val maxEndMs = remember(wordRanges) { wordRanges.maxOf { it.word.endMs } }
 
     Box(
         modifier = modifier,
@@ -280,18 +284,18 @@ private fun WordSyncedLyricLine(
             style = textStyle.color(Color.White),
             modifier = Modifier.drawWithContent {
                 val layout = textLayoutResult
-                val currentPos = position
-                if (layout == null || currentPos < wordRanges.first().word.startMs) {
+                val currentPos = if (isPlaying) position else positionProvider()
+                if (layout == null || currentPos < minStartMs) {
                     return@drawWithContent
                 }
 
-                if (currentPos >= wordRanges.last().word.endMs) {
+                if (currentPos >= maxEndMs) {
                     drawContent()
                     return@drawWithContent
                 }
 
                 clipPath.reset()
-                buildWipePath(clipPath, layout, wordRanges, currentPos, size.width)
+                buildWipePath(clipPath, layout, wordRanges, currentPos)
                 clipPath(clipPath) {
                     this@drawWithContent.drawContent()
                 }

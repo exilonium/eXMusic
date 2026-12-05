@@ -123,26 +123,13 @@ object SynchronizedLyricsParser {
     private fun parseJson(jsonStr: String): SynchronizedLyricsState = runCatching {
         val root = JSONObject(jsonStr)
         val lyricsArray = root.optJSONArray("lyrics") ?: return SynchronizedLyricsState(null, 0L)
-        val sentences = mutableListOf<LyricSentence>()
-        var lastEndMs = 0L
+        val parsed = mutableListOf<LyricSentence>()
 
         for (i in 0 until lyricsArray.length()) {
             val lineObj = lyricsArray.getJSONObject(i)
             val text = lineObj.optString("text", "")
             val startMs = (lineObj.optDouble("start_time", 0.0) * 1000).toLong()
             val endMs = (lineObj.optDouble("end_time", (startMs / 1000.0) + 3.0) * 1000).toLong()
-
-            if (startMs - lastEndMs >= 4000L) {
-                sentences.add(
-                    LyricSentence(
-                        text = "",
-                        startMs = lastEndMs,
-                        endMs = startMs,
-                        words = emptyList()
-                    )
-                )
-            }
-            lastEndMs = endMs
 
             val syllabusArray = lineObj.optJSONArray("syllabus")
             val words = mutableListOf<LyricWord>()
@@ -155,7 +142,7 @@ object SynchronizedLyricsParser {
                     words.add(LyricWord(text = wText, startMs = wStart, endMs = wEnd))
                 }
             }
-            sentences.add(
+            parsed.add(
                 LyricSentence(
                     text = text,
                     startMs = startMs,
@@ -165,8 +152,27 @@ object SynchronizedLyricsParser {
             )
         }
 
-        if (sentences.isEmpty()) SynchronizedLyricsState(null, 0L)
-        else SynchronizedLyricsState(sentences, 0L)
+        if (parsed.isEmpty()) return SynchronizedLyricsState(null, 0L)
+        parsed.sortBy { it.startMs }
+
+        val sentences = mutableListOf<LyricSentence>()
+        var lastEndMs = 0L
+        for (sentence in parsed) {
+            if (sentence.startMs - lastEndMs >= 4000L) {
+                sentences.add(
+                    LyricSentence(
+                        text = "",
+                        startMs = lastEndMs,
+                        endMs = sentence.startMs,
+                        words = emptyList()
+                    )
+                )
+            }
+            sentences.add(sentence)
+            lastEndMs = maxOf(lastEndMs, sentence.endMs)
+        }
+
+        SynchronizedLyricsState(sentences, 0L)
     }.getOrDefault(SynchronizedLyricsState(null, 0L))
 
     private fun parseTimestamp(min: String, sec: String, msPart: String): Long {
