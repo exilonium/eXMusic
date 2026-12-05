@@ -93,6 +93,7 @@ import app.exmusic.exilonium.preferences.PlayerPreferences
 import app.exmusic.exilonium.query
 import app.exmusic.exilonium.transaction
 import app.exmusic.exilonium.utils.ActionReceiver
+import app.exmusic.exilonium.utils.ChunkedDataSourceFactory
 import app.exmusic.exilonium.utils.ConditionalCacheDataSourceFactory
 import app.exmusic.exilonium.utils.InvincibleService
 import app.exmusic.exilonium.utils.TimerJob
@@ -1647,7 +1648,9 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         ): DataSource.Factory = ResolvingDataSource.Factory(
             ConditionalCacheDataSourceFactory(
                 cacheDataSourceFactory = cache.readOnlyWhen { PlayerPreferences.pauseCache }.asDataSource,
-                upstreamDataSourceFactory = context.defaultDataSource,
+                upstreamDataSourceFactory = if (chunkLength == null) {
+                    ChunkedDataSourceFactory(context.defaultDataSource, DEFAULT_CHUNK_LENGTH)
+                } else context.defaultDataSource,
                 shouldCache = { !it.isLocal }
             )
         ) { dataSpec ->

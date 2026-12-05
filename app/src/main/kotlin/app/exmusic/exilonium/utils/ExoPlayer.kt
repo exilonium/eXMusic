@@ -194,6 +194,91 @@ fun DataSource.Factory.retryIf(
 
 val Cache.asDataSource: CacheDataSource.Factory get() = CacheDataSource.Factory().setCache(this)
 
+/**
+ * Fetches an unbounded stream in fixed-size range requests so CDNs that throttle full-file
+ * downloads (like YouTube) serve at full chunked speed while callers see one continuous stream.
+ */
+class ChunkedDataSourceFactory(
+    private val parent: DataSource.Factory,
+    private val chunkSize: Long
+) : DataSource.Factory {
+    override fun createDataSource(): DataSource = ChunkedDataSource(parent.createDataSource())
+
+    private inner class ChunkedDataSource(
+        private val upstream: DataSource
+    ) : DataSource by upstream {
+        private var baseSpec: DataSpec? = null
+        private var currentPos = 0L
+        private var remaining = C.LENGTH_UNSET.toLong()
+        private var totalLength = C.LENGTH_UNSET.toLong()
+        private var chunkBytesRead = 0L
+
+        override fun open(dataSpec: DataSpec): Long {
+            baseSpec = dataSpec
+            currentPos = dataSpec.position
+            remaining = dataSpec.length
+            totalLength = C.LENGTH_UNSET.toLong()
+            chunkBytesRead = 0L
+
+            openNextChunk()
+
+            return when {
+                remaining != C.LENGTH_UNSET.toLong() -> remaining
+                totalLength != C.LENGTH_UNSET.toLong() -> (totalLength - currentPos).coerceAtLeast(0L)
+                else -> C.LENGTH_UNSET.toLong()
+            }
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            var n = upstream.read(buffer, offset, length)
+            while (n == C.RESULT_END_OF_INPUT) {
+                val atKnownEnd = (totalLength != C.LENGTH_UNSET.toLong() && currentPos >= totalLength) ||
+                    (remaining != C.LENGTH_UNSET.toLong() && remaining <= 0L)
+                if (atKnownEnd || chunkBytesRead == 0L || !advanceChunk()) {
+                    return C.RESULT_END_OF_INPUT
+                }
+                n = upstream.read(buffer, offset, length)
+            }
+            if (n > 0) {
+                currentPos += n
+                chunkBytesRead += n
+                if (remaining != C.LENGTH_UNSET.toLong()) remaining -= n
+            }
+            return n
+        }
+
+        override fun close() {
+            baseSpec = null
+            upstream.close()
+        }
+
+        private fun openNextChunk() {
+            val spec = baseSpec ?: return
+            val reqLen = if (remaining == C.LENGTH_UNSET.toLong()) chunkSize else minOf(chunkSize, remaining)
+            val chunkSpec = spec.buildUpon().setPosition(currentPos).setLength(reqLen).build()
+            upstream.open(chunkSpec)
+            chunkBytesRead = 0L
+            if (totalLength == C.LENGTH_UNSET.toLong()) {
+                val contentRange = upstream.responseHeaders.entries
+                    .firstOrNull { it.key.equals("Content-Range", ignoreCase = true) }
+                    ?.value?.firstOrNull()
+                totalLength = contentRange?.substringAfter('/')?.toLongOrNull() ?: C.LENGTH_UNSET.toLong()
+            }
+        }
+
+        private fun advanceChunk(): Boolean {
+            upstream.close()
+            return runCatching {
+                openNextChunk()
+                true
+            }.getOrElse { e ->
+                if (e.findCause<InvalidResponseCodeException>()?.responseCode == 416) false
+                else throw e
+            }
+        }
+    }
+}
+
 val Context.defaultDataSource
     get() = DefaultDataSource.Factory(
         this,

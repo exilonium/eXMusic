@@ -41,6 +41,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -48,8 +49,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
 import java.util.NavigableSet
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import kotlin.coroutines.resume
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
 private val executor = Executors.newCachedThreadPool()
@@ -107,14 +110,16 @@ class PrecacheService : DownloadService(
 
     inner class NotificationActionReceiver : ActionReceiver("app.exmusic.exilonium.precache") {
         val cancel by action { context, _ ->
+            queuedIds.clear()
+            completedIds.clear()
             runCatching {
-                sendPauseDownloads(
+                sendRemoveAllDownloads(
                     /* context         = */ context,
                     /* clazz           = */ PrecacheService::class.java,
                     /* foreground      = */ true
                 )
             }.recoverCatching {
-                sendPauseDownloads(
+                sendRemoveAllDownloads(
                     /* context         = */ context,
                     /* clazz           = */ PrecacheService::class.java,
                     /* foreground      = */ false
@@ -129,6 +134,16 @@ class PrecacheService : DownloadService(
     private var binder: PlayerService.Binder? = null
 
     private var progressUpdaterJob: Job? = null
+    private val queuedIds = ConcurrentHashMap.newKeySet<String>()
+    private val completedIds = ConcurrentHashMap.newKeySet<String>()
+
+    private fun ensureSongLabel(mediaId: String) {
+        if (songLabels.containsKey(mediaId)) return
+        coroutineScope.launch {
+            val song = Database.song(mediaId).firstOrNull() ?: return@launch
+            formatSongLabel(song.title, song.artistsText)?.let { songLabels[mediaId] = it }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -179,25 +194,45 @@ class PrecacheService : DownloadService(
             ),
             /* executor = */ executor
         ).apply {
-            maxParallelDownloads = 3
+            maxParallelDownloads = 1
             minRetryCount = 1
             requirements = Requirements(Requirements.NETWORK)
 
             addListener(
                 object : DownloadManager.Listener {
-                    override fun onIdle(downloadManager: DownloadManager) =
+                    override fun onIdle(downloadManager: DownloadManager) {
+                        queuedIds.clear()
+                        completedIds.clear()
                         mutableDownloadState.update { false }
+                    }
 
                     override fun onDownloadChanged(
                         downloadManager: DownloadManager,
                         download: Download,
                         finalException: Exception?
-                    ) = downloadQueue.trySend(downloadManager).let { }
+                    ) {
+                        val id = download.request.id
+                        queuedIds.add(id)
+                        if (
+                            download.state == Download.STATE_COMPLETED ||
+                            download.state == Download.STATE_FAILED
+                        ) {
+                            completedIds.add(id)
+                        } else {
+                            ensureSongLabel(id)
+                        }
+                        downloadQueue.trySend(downloadManager)
+                    }
 
                     override fun onDownloadRemoved(
                         downloadManager: DownloadManager,
                         download: Download
-                    ) = downloadQueue.trySend(downloadManager).let { }
+                    ) {
+                        val id = download.request.id
+                        queuedIds.remove(id)
+                        completedIds.remove(id)
+                        downloadQueue.trySend(downloadManager)
+                    }
                 }
             )
         }
@@ -221,6 +256,31 @@ class PrecacheService : DownloadService(
             )
         )
         .setChannelId(ServiceNotifications.download.id)
+        .setOnlyAlertOnce(true)
+        .apply {
+            val activeDownloads = downloads.filter { it.state != Download.STATE_STOPPED }
+            if (activeDownloads.isNotEmpty() && notMetRequirements == 0) {
+                activeDownloads.forEach {
+                    queuedIds.add(it.request.id)
+                    ensureSongLabel(it.request.id)
+                }
+                val activeDownload = activeDownloads.firstOrNull {
+                    it.state == Download.STATE_DOWNLOADING
+                } ?: activeDownloads.first()
+                val total = maxOf(queuedIds.size, completedIds.size + activeDownloads.size)
+                val currentIdx = (completedIds.size + 1).coerceAtMost(total)
+                val activeFraction = activeDownloads.sumOf {
+                    (it.percentDownloaded.takeIf { p -> p >= 0f } ?: 0f).toDouble()
+                } / 100.0
+                val queueProgress = (
+                    ((completedIds.size + activeFraction) / total.coerceAtLeast(1)) * 100.0
+                    ).roundToInt().coerceIn(0, 100)
+
+                setContentTitle(songLabels[activeDownload.request.id] ?: getString(R.string.pre_cache))
+                setContentText("$currentIdx/$total")
+                setProgress(100, queueProgress, false)
+            }
+        }
         .addAction(
             NotificationCompat.Action.Builder(
                 /* icon = */ R.drawable.close,
@@ -242,8 +302,21 @@ class PrecacheService : DownloadService(
     }
 
     companion object {
+        private val songLabels = ConcurrentHashMap<String, String>()
+
+        private fun formatSongLabel(title: String?, artist: String?): String? =
+            listOfNotNull(
+                title?.takeIf { it.isNotBlank() },
+                artist?.takeIf { it.isNotBlank() }
+            ).joinToString(" - ").takeIf { it.isNotBlank() }
+
         fun scheduleCache(context: Context, mediaItem: MediaItem) {
             if (mediaItem.isLocal) return
+
+            formatSongLabel(
+                mediaItem.mediaMetadata.title?.toString(),
+                mediaItem.mediaMetadata.artist?.toString()
+            )?.let { songLabels[mediaItem.mediaId] = it }
 
             val downloadRequest = DownloadRequest
                 .Builder(
