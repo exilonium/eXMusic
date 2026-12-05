@@ -1,5 +1,6 @@
 package app.exmusic.exilonium.ui.screens.player
 
+import android.os.Build
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -9,6 +10,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,9 +38,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SnapshotMutationPolicy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,8 +52,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,6 +102,7 @@ import app.exmusic.exilonium.utils.DisposableListener
 import app.exmusic.exilonium.utils.Pip
 import app.exmusic.exilonium.utils.forceSeekToNext
 import app.exmusic.exilonium.utils.forceSeekToPrevious
+import app.exmusic.exilonium.utils.formatAsDuration
 import app.exmusic.exilonium.utils.positionAndDurationState
 import app.exmusic.exilonium.utils.rememberEqualizerLauncher
 import app.exmusic.exilonium.utils.rememberPipHandler
@@ -107,6 +115,7 @@ import app.exmusic.providers.innertube.models.NavigationEndpoint
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.absoluteValue
+import kotlin.math.roundToLong
 
 @Composable
 fun Player(
@@ -198,6 +207,15 @@ fun Player(
         },
         backHandlerEnabled = !menuState.isDisplayed,
         collapsedContent = { innerModifier ->
+            var scrubbing by remember { mutableStateOf(false) }
+            var scrubPosition by remember { mutableLongStateOf(0L) }
+            val currentPosition by rememberUpdatedState(position)
+            val currentDuration by rememberUpdatedState(duration)
+            val currentBinder by rememberUpdatedState(binder)
+            val currentHapticFeedback by rememberUpdatedState(
+                LocalHapticFeedback.current.takeIf { AppearancePreferences.hapticFeedback }
+            )
+
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top,
@@ -216,16 +234,51 @@ fun Player(
                     .clip(shape)
                     .background(colorPalette.background1)
                     .drawBehind {
+                        val activePos = if (scrubbing) scrubPosition else position
                         drawRect(
                             color = colorPalette.collapsedPlayerProgressBar,
                             topLeft = Offset.Zero,
                             size = Size(
                                 width = runCatching {
-                                    size.width * (position.toFloat() / duration.absoluteValue)
+                                    size.width * (activePos.toFloat() / duration.absoluteValue)
                                 }.getOrElse { 0f },
                                 height = size.height
                             )
                         )
+                    }
+                    .pointerInput(Unit) {
+                        var lastTickStep = -1L
+                        val isApi34 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                        val tickHaptic =
+                            if (isApi34) HapticFeedbackType.SegmentTick else HapticFeedbackType.TextHandleMove
+                        val dropHaptic = if (isApi34) HapticFeedbackType.GestureEnd else HapticFeedbackType.Confirm
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = {
+                                if (currentDuration > 0L) {
+                                    scrubPosition = currentPosition.coerceIn(0L, currentDuration)
+                                    lastTickStep = scrubPosition / 2_000L
+                                    scrubbing = true
+                                    currentHapticFeedback?.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+                            },
+                            onDragEnd = {
+                                if (scrubbing) {
+                                    currentBinder?.player?.seekTo(scrubPosition)
+                                    currentHapticFeedback?.performHapticFeedback(dropHaptic)
+                                    scrubbing = false
+                                }
+                            },
+                            onDragCancel = { scrubbing = false }
+                        ) { _, dragAmount ->
+                            if (!scrubbing || currentDuration <= 0L) return@detectDragGesturesAfterLongPress
+                            val delta = ((dragAmount.x / size.width) * currentDuration).roundToLong()
+                            scrubPosition = (scrubPosition + delta).coerceIn(0L, currentDuration)
+                            val step = scrubPosition / 2_000L
+                            if (step != lastTickStep) {
+                                lastTickStep = step
+                                currentHapticFeedback?.performHapticFeedback(tickHaptic)
+                            }
+                        }
                     }
                     .then(innerModifier)
                     .padding(horizontalBottomPaddingValues)
@@ -265,24 +318,25 @@ fun Player(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    AnimatedVisibility(visible = metadata?.artist != null) {
+                    AnimatedVisibility(visible = scrubbing || metadata?.artist != null) {
                         AnimatedContent(
-                            targetState = metadata?.artist?.toString().orEmpty(),
+                            targetState = if (scrubbing) null else metadata?.artist?.toString().orEmpty(),
                             label = "",
                             transitionSpec = { fadeIn() togetherWith fadeOut() }
-                        ) { text ->
+                        ) { artistText ->
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 BasicText(
-                                    text = text,
+                                    text = artistText
+                                        ?: "${formatAsDuration(scrubPosition)} / ${formatAsDuration(duration)}",
                                     style = typography.xs.semiBold.secondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
 
-                                AnimatedVisibility(visible = extras?.explicit == true) {
+                                AnimatedVisibility(visible = artistText != null && extras?.explicit == true) {
                                     Image(
                                         painter = painterResource(R.drawable.explicit),
                                         contentDescription = null,
