@@ -294,13 +294,6 @@
     <string name="seek_bar_style">再生バーのスタイル</string>
     <string name="static_seek_bar_name">普通</string>
     <string name="wavy_seek_bar_name">波状</string>
-    <string name="seek_bar_quality">波状再生バーの品質</string>
-    <string name="seek_bar_quality_poor">25%</string>
-    <string name="seek_bar_quality_low">40%</string>
-    <string name="seek_bar_quality_medium">55%</string>
-    <string name="seek_bar_quality_high">70%</string>
-    <string name="seek_bar_quality_great">85%</string>
-    <string name="seek_bar_quality_subpixel">100%</string>
     <string name="remove_from_blacklist">ブラックリストから削除する</string>
     <string name="add_to_blacklist">ブラックリストに追加する</string>
     <string name="reset_blacklist">ブラックリストをリセットする</string>

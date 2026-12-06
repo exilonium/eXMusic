@@ -91,6 +91,7 @@ fun Controls(
     shouldBePlaying: Boolean,
     position: Long,
     modifier: Modifier = Modifier,
+    isSeekBarActive: Boolean = shouldBePlaying,
     layout: PlayerPreferences.PlayerLayout = PlayerPreferences.playerLayout
 ) {
     val shouldBePlayingTransition = updateTransition(
@@ -109,6 +110,7 @@ fun Controls(
             media = media,
             binder = binder,
             shouldBePlaying = shouldBePlaying,
+            isSeekBarActive = isSeekBarActive,
             position = position,
             likedAt = likedAt,
             setLikedAt = setLikedAt,
@@ -120,6 +122,7 @@ fun Controls(
             media = media,
             binder = binder,
             shouldBePlaying = shouldBePlaying,
+            isSeekBarActive = isSeekBarActive,
             position = position,
             likedAt = likedAt,
             setLikedAt = setLikedAt,
@@ -134,6 +137,7 @@ private fun ClassicControls(
     media: UiMedia,
     binder: PlayerService.Binder,
     shouldBePlaying: Boolean,
+    isSeekBarActive: Boolean,
     position: Long,
     likedAt: Long?,
     setLikedAt: (Long?) -> Unit,
@@ -155,6 +159,7 @@ private fun ClassicControls(
             binder = binder,
             position = position,
             media = media,
+            isActive = isSeekBarActive,
             backgroundColor = colorPalette.playerControl,
             alwaysShowDuration = true
         )
@@ -241,6 +246,7 @@ private fun ModernControls(
     media: UiMedia,
     binder: PlayerService.Binder,
     shouldBePlaying: Boolean,
+    isSeekBarActive: Boolean,
     position: Long,
     likedAt: Long?,
     setLikedAt: (Long?) -> Unit,
@@ -313,6 +319,7 @@ private fun ModernControls(
                     binder = binder,
                     position = position,
                     media = media,
+                    isActive = isSeekBarActive,
                     backgroundColor = colorPalette.playerControl
                 )
             }

@@ -304,13 +304,6 @@
     <string name="seek_bar_style">Stil trake za pretraživanje</string>
     <string name="static_seek_bar_name">Statik</string>
     <string name="wavy_seek_bar_name">Talasasta</string>
-    <string name="seek_bar_quality">Kvalitet talasaste trake za pretraživanje</string>
-    <string name="seek_bar_quality_poor">Loš</string>
-    <string name="seek_bar_quality_low">Nizak</string>
-    <string name="seek_bar_quality_medium">Srednji</string>
-    <string name="seek_bar_quality_high">Visok</string>
-    <string name="seek_bar_quality_great">Odličan</string>
-    <string name="seek_bar_quality_subpixel">Podpiksel</string>
     <string name="remove_from_blacklist">Ukloni sa crne liste</string>
     <string name="add_to_blacklist">Dodaj na crnu listu</string>
     <string name="reset_blacklist">Resetuj crnu listu</string>

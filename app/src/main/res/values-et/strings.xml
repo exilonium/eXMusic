@@ -308,13 +308,6 @@
     <string name="seek_bar_style">Otsinguriba stiil</string>
     <string name="static_seek_bar_name">Statiline</string>
     <string name="wavy_seek_bar_name">Laineline</string>
-    <string name="seek_bar_quality">Lainelise otsinguriba kvaliteet</string>
-    <string name="seek_bar_quality_poor">Kehv</string>
-    <string name="seek_bar_quality_low">Madal</string>
-    <string name="seek_bar_quality_medium">Keskmine</string>
-    <string name="seek_bar_quality_high">Kõrge</string>
-    <string name="seek_bar_quality_great">Suurepärane</string>
-    <string name="seek_bar_quality_subpixel">Alampiksel</string>
     <string name="remove_from_blacklist">Eemalda mustast nimekirjast</string>
     <string name="add_to_blacklist">Lisa musta nimekirja</string>
     <string name="reset_blacklist">Lähtesta must nimekiri</string>

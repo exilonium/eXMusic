@@ -360,13 +360,6 @@
     <string name="seek_bar_style">Stile barra di riproduzione</string>
     <string name="static_seek_bar_name">Statica</string>
     <string name="wavy_seek_bar_name">Ondulata</string>
-    <string name="seek_bar_quality">Qualità barra ondulata</string>
-    <string name="seek_bar_quality_poor">Scarsa</string>
-    <string name="seek_bar_quality_low">Bassa</string>
-    <string name="seek_bar_quality_medium">Media</string>
-    <string name="seek_bar_quality_high">Alta</string>
-    <string name="seek_bar_quality_great">Ottima</string>
-    <string name="seek_bar_quality_subpixel">Subpixel</string>
 
     <string name="remove_from_blacklist">Rimuovi dalla lista nera</string>
     <string name="add_to_blacklist">Aggiungi alla lista nera</string>

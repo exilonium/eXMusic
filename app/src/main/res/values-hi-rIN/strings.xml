@@ -314,13 +314,6 @@
     <string name="seek_bar_style">सीक बार शैली</string>
     <string name="static_seek_bar_name">स्थिर</string>
     <string name="wavy_seek_bar_name">लहरदार</string>
-    <string name="seek_bar_quality">लहरदार सीक बार गुणवत्ता</string>
-    <string name="seek_bar_quality_poor">बहुत कम</string>
-    <string name="seek_bar_quality_low">कम</string>
-    <string name="seek_bar_quality_medium">मध्यम</string>
-    <string name="seek_bar_quality_high">उच्च</string>
-    <string name="seek_bar_quality_great">महान</string>
-    <string name="seek_bar_quality_subpixel">सब-पिक्सेल</string>
     <string name="remove_from_blacklist">ब्लैकलिस्ट से हटाएँ</string>
     <string name="add_to_blacklist">ब्लैकलिस्ट में जोड़ें</string>
     <string name="reset_blacklist">ब्लैकलिस्ट रीसेट करें</string>

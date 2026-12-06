@@ -310,13 +310,6 @@
     <string name="seek_bar_style">Estilo da barra de progresso</string>
     <string name="static_seek_bar_name">Estática</string>
     <string name="wavy_seek_bar_name">Ondulada</string>
-    <string name="seek_bar_quality">Qualidade da barra de progresso ondulada</string>
-    <string name="seek_bar_quality_poor">Baixa</string>
-    <string name="seek_bar_quality_low">Ruim</string>
-    <string name="seek_bar_quality_medium">Média</string>
-    <string name="seek_bar_quality_high">Alta</string>
-    <string name="seek_bar_quality_great">Ótima</string>
-    <string name="seek_bar_quality_subpixel">Subpixel</string>
     <string name="remove_from_blacklist">Remover da lista negra</string>
     <string name="add_to_blacklist">Adicionar à lista negra</string>
     <string name="reset_blacklist">Redefinir lista negra</string>

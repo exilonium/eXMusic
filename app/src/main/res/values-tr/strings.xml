@@ -289,13 +289,6 @@
     <string name="seek_bar_style">Bar tarzı ara</string>
     <string name="static_seek_bar_name">Statik</string>
     <string name="wavy_seek_bar_name">Dalgalı</string>
-    <string name="seek_bar_quality">Dalgalı arama barı kalitesi</string>
-    <string name="seek_bar_quality_poor">Zayıf</string>
-    <string name="seek_bar_quality_low">Düşük</string>
-    <string name="seek_bar_quality_medium">Orta</string>
-    <string name="seek_bar_quality_high">Yüksek</string>
-    <string name="seek_bar_quality_great">Harika</string>
-    <string name="seek_bar_quality_subpixel">Altpiksel</string>
     <string name="remove_from_blacklist">Kara listeden kaldır</string>
     <string name="add_to_blacklist">Kara listeye ekle</string>
     <string name="reset_blacklist">Kara listeyi sıfırla</string>

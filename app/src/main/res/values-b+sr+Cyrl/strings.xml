@@ -304,13 +304,6 @@
     <string name="seek_bar_style">Стил траке за претрагу</string>
     <string name="static_seek_bar_name">Статичан</string>
     <string name="wavy_seek_bar_name">Таласаста</string>
-    <string name="seek_bar_quality">Квалитет таласасте траке за претрагу</string>
-    <string name="seek_bar_quality_poor">Лош</string>
-    <string name="seek_bar_quality_low">Низак</string>
-    <string name="seek_bar_quality_medium">Средњи</string>
-    <string name="seek_bar_quality_high">Висок</string>
-    <string name="seek_bar_quality_great">Одличан</string>
-    <string name="seek_bar_quality_subpixel">Подпиксел</string>
     <string name="remove_from_blacklist">Уклони са црне листе</string>
     <string name="add_to_blacklist">Додај на црну листу</string>
     <string name="reset_blacklist">Ресетуј црну листу</string>

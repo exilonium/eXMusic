@@ -314,13 +314,6 @@
     <string name="seek_bar_style">进度条样式</string>
     <string name="static_seek_bar_name">静态</string>
     <string name="wavy_seek_bar_name">波形</string>
-    <string name="seek_bar_quality">波形进度条质量</string>
-    <string name="seek_bar_quality_poor">低</string>
-    <string name="seek_bar_quality_low">一般</string>
-    <string name="seek_bar_quality_medium">中等</string>
-    <string name="seek_bar_quality_high">高</string>
-    <string name="seek_bar_quality_great">极高</string>
-    <string name="seek_bar_quality_subpixel">亚像素</string>
     <string name="remove_from_blacklist">从黑名单中移除</string>
     <string name="add_to_blacklist">添加到黑名单</string>
     <string name="reset_blacklist">重置黑名单</string>

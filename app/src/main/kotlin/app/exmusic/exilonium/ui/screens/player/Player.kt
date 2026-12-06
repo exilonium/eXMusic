@@ -422,6 +422,7 @@ fun Player(
         if (AppearancePreferences.aurora) AuroraBackground(
             artworkUri = metadata?.artworkUri,
             fallbackColor = colorPalette.background0,
+            animate = !layoutState.collapsed,
             modifier = Modifier
                 .fillMaxSize()
                 .clip(shape)
@@ -484,6 +485,7 @@ fun Player(
                 likedAt = likedAt,
                 setLikedAt = { likedAt = it },
                 shouldBePlaying = shouldBePlaying,
+                isSeekBarActive = shouldBePlaying && !layoutState.collapsed,
                 position = position,
                 modifier = innerModifier
             )

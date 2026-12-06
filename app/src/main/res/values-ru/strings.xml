@@ -308,13 +308,6 @@
     <string name="seek_bar_style">Стиль полосы поиска</string>
     <string name="static_seek_bar_name">Статичная</string>
     <string name="wavy_seek_bar_name">Волнистая</string>
-    <string name="seek_bar_quality">Качество волнистой полосы поиска</string>
-    <string name="seek_bar_quality_poor">Низкое</string>
-    <string name="seek_bar_quality_low">Пониженное</string>
-    <string name="seek_bar_quality_medium">Среднее</string>
-    <string name="seek_bar_quality_high">Высокое</string>
-    <string name="seek_bar_quality_great">Отличное</string>
-    <string name="seek_bar_quality_subpixel">Субпиксельное</string>
     <string name="remove_from_blacklist">Удалить из черного списка</string>
     <string name="add_to_blacklist">Добавить в черный список</string>
     <string name="reset_blacklist">Сбросить черный список</string>

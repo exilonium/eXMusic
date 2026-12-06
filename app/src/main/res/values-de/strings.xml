@@ -310,13 +310,6 @@
     <string name="seek_bar_style">Fortschrittsbalkenstil</string>
     <string name="static_seek_bar_name">Statisch</string>
     <string name="wavy_seek_bar_name">Wellenförmig</string>
-    <string name="seek_bar_quality">Wellenanimationsqualität</string>
-    <string name="seek_bar_quality_poor">Schlecht</string>
-    <string name="seek_bar_quality_low">Niedrig</string>
-    <string name="seek_bar_quality_medium">Mittel</string>
-    <string name="seek_bar_quality_high">Hoch</string>
-    <string name="seek_bar_quality_great">Großartig</string>
-    <string name="seek_bar_quality_subpixel">Subpixel</string>
     <string name="remove_from_blacklist">Von der schwarzen Liste entfernen</string>
     <string name="add_to_blacklist">Zur schwarzen Liste hinzufügen</string>
     <string name="reset_blacklist">Schwarze Liste zurücksetzen</string>

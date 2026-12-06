@@ -46,7 +46,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -205,7 +207,6 @@ fun SeekBar(
                 backgroundColor = backgroundColor,
                 modifier = innerModifier,
                 scrubberRadius = scrubberRadius,
-                shape = shape,
                 showDuration = alwaysShowDuration || scrubbingPosition != null,
                 isActive = isActive
             )
@@ -313,7 +314,6 @@ private fun WavySeekBarBody(
     isDragging: Boolean,
     color: Color,
     backgroundColor: Color,
-    shape: Shape,
     showDuration: Boolean,
     modifier: Modifier = Modifier,
     range: ClosedRange<Long> = 0L..duration,
@@ -325,94 +325,98 @@ private fun WavySeekBarBody(
         label = null
     )
 
-    val currentAmplitude by transition.animateDp(label = "") { if (it || !isActive) 0.dp else 2.dp }
+    val currentAmplitude by transition.animateDp(label = "") { if (it || !isActive) 0.dp else 2.5.dp }
     val currentScrubberHeight by transition.animateDp(label = "") { if (it) 20.dp else 15.dp }
 
     val fraction = range.fractionOf(position)
 
-    // The infinite transition keeps producing frames as long as it is composed, so only run it
-    // while the wave is actually animating; when paused the amplitude is 0 and the wave is flat
-    val progress by if (isActive) rememberInfiniteTransition(label = "").animateFloat(
+    // Only tick while visible, playing, and not dragging; flat tracks need zero animation frames
+    val progress by if (isActive && !isDragging) rememberInfiniteTransition(label = "").animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(2000, easing = LinearEasing)),
         label = ""
     ) else remember { mutableFloatStateOf(0f) }
 
-    Box(
+    val path = remember { Path() }
+
+    Canvas(
         modifier = modifier
+            .fillMaxWidth()
             .padding(horizontal = scrubberRadius)
-            .drawWithContent {
-                drawContent()
-
-                if (poiTimestamp != null && position <= poiTimestamp) drawPoi(
-                    range = range,
-                    position = poiTimestamp,
-                    color = color
-                )
-
-                drawScrubber(
-                    range = range,
-                    position = position,
-                    color = color,
-                    height = currentScrubberHeight
-                )
-            }
+            .height(20.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-        ) {
-            Spacer(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(1f - fraction)
-                    .background(
-                        color = backgroundColor,
-                        shape = shape
-                    )
-                    .align(Alignment.CenterEnd)
+        val strokePx = 4.dp.toPx()
+        val trackStrokePx = 4.dp.toPx()
+        val gapPx = 6.5.dp.toPx() + strokePx / 2f
+        val waveLength = 24.dp.toPx()
+        val amplitudePx = currentAmplitude.toPx()
+        val scrubberX = fraction * size.width
+        val trackStart = (scrubberX + gapPx).coerceAtMost(size.width)
+
+        if (trackStart < size.width) {
+            drawLine(
+                color = backgroundColor,
+                start = Offset(x = trackStart, y = center.y),
+                end = Offset(x = size.width, y = center.y),
+                strokeWidth = trackStrokePx,
+                cap = StrokeCap.Round
             )
 
-            if (cachedFraction > fraction) Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .align(Alignment.Center)
-            ) {
-                val startX = fraction * size.width
-                val endX = cachedFraction * size.width
-                drawRoundRect(
-                    color = color.copy(alpha = 0.28f),
-                    topLeft = Offset(x = startX, y = 0f),
-                    size = Size(width = (endX - startX).coerceAtLeast(0f), height = size.height),
-                    cornerRadius = CornerRadius(size.height / 2f)
+            val cachedEnd = (cachedFraction * size.width).coerceIn(trackStart, size.width)
+            if (cachedEnd > trackStart) drawLine(
+                color = color.copy(alpha = 0.28f),
+                start = Offset(x = trackStart, y = center.y),
+                end = Offset(x = cachedEnd, y = center.y),
+                strokeWidth = trackStrokePx,
+                cap = StrokeCap.Round
+            )
+        }
+
+        val activeEnd = (scrubberX - gapPx).coerceAtLeast(0f)
+        if (activeEnd > 0f) {
+            if (amplitudePx <= 0.5f) {
+                drawLine(
+                    color = color,
+                    start = Offset(x = 0f, y = center.y),
+                    end = Offset(x = activeEnd, y = center.y),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round
                 )
-            }
-
-            // Reused across frames; allocating a fresh Path 60 times a second churns the GC
-            val path = remember { Path() }
-
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth(fraction)
-                    .height(currentAmplitude)
-                    .align(Alignment.CenterStart)
-            ) {
+            } else {
+                buildWavePath(
+                    path = path,
+                    width = activeEnd,
+                    centerY = center.y,
+                    waveLength = waveLength,
+                    amplitude = amplitudePx,
+                    progress = progress,
+                    step = 2.dp.toPx()
+                )
                 drawPath(
-                    path = wavePath(
-                        path = path,
-                        size = size,
-                        progress = progress
-                    ),
+                    path = path,
                     color = color,
                     style = Stroke(
-                        width = 3.dp.toPx(),
-                        cap = StrokeCap.Round
+                        width = strokePx,
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round
                     )
                 )
             }
         }
+
+        if (poiTimestamp != null && position <= poiTimestamp) drawPoi(
+            range = range,
+            position = poiTimestamp,
+            color = color
+        )
+
+        drawScrubber(
+            range = range,
+            position = position,
+            color = color,
+            height = currentScrubberHeight
+        )
     }
 
     Duration(
@@ -477,7 +481,7 @@ private suspend fun PointerInputScope.detectTaps(
     )
 }
 
-private fun ContentDrawScope.drawScrubber(
+private fun DrawScope.drawScrubber(
     range: ClosedRange<Long>,
     position: Long,
     color: Color,
@@ -502,7 +506,7 @@ private fun ContentDrawScope.drawScrubber(
     )
 }
 
-private fun ContentDrawScope.drawPoi(
+private fun DrawScope.drawPoi(
     range: ClosedRange<Long>,
     position: Long,
     color: Color,
@@ -559,26 +563,24 @@ private fun Duration(
     }
 }
 
-private fun Density.wavePath(
+private fun buildWavePath(
     path: Path,
-    size: Size,
+    width: Float,
+    centerY: Float,
+    waveLength: Float,
+    amplitude: Float,
     progress: Float,
-    quality: Float = PlayerPreferences.wavySeekBarQuality.quality
+    step: Float
 ) = path.apply {
     rewind()
+    val tau = 2f * PI.toFloat()
+    fun yAt(x: Float) = centerY - amplitude * sin(tau * (x / waveLength + progress))
 
-    val (width, height) = size
-    val progressTau = progress * 2 * PI.toFloat()
-    val scale = 7.dp.toPx()
-
-    fun f(x: Float) = (sin(x / scale + progressTau) + 0.5f) * height
-
-    moveTo(0f, f(0f))
-
-    var x = 0f
+    moveTo(0f, yAt(0f))
+    var x = step
     while (x < width) {
-        lineTo(x, f(x))
-        x += quality
+        lineTo(x, yAt(x))
+        x += step
     }
-    lineTo(width, f(width))
+    lineTo(width, yAt(width))
 }

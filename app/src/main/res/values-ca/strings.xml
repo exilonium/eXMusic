@@ -310,13 +310,6 @@
     <string name="seek_bar_style">Estil de barra de reproducció</string>
     <string name="static_seek_bar_name">Estàtica</string>
     <string name="wavy_seek_bar_name">Ondulada</string>
-    <string name="seek_bar_quality">Qualitat de barra de reproducció ondulada</string>
-    <string name="seek_bar_quality_poor">Pobre</string>
-    <string name="seek_bar_quality_low">Baixa</string>
-    <string name="seek_bar_quality_medium">Mitjana</string>
-    <string name="seek_bar_quality_high">Alta</string>
-    <string name="seek_bar_quality_great">Excellent</string>
-    <string name="seek_bar_quality_subpixel">Subpíxel</string>
     <string name="remove_from_blacklist">Treure de la llista negra</string>
     <string name="add_to_blacklist">Afegir a la llista negra</string>
     <string name="reset_blacklist">Restablir llista negra</string>

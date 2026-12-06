@@ -284,13 +284,6 @@
     <string name="seek_bar_style">Gaya bar pencarian</string>
     <string name="static_seek_bar_name">Statis</string>
     <string name="wavy_seek_bar_name">Bergelombang</string>
-    <string name="seek_bar_quality">Kualitas bar pencarian bergelombang</string>
-    <string name="seek_bar_quality_poor">Sangat rendah</string>
-    <string name="seek_bar_quality_low">Rendah</string>
-    <string name="seek_bar_quality_medium">Sedang</string>
-    <string name="seek_bar_quality_high">Tinggi</string>
-    <string name="seek_bar_quality_great">Hebat</string>
-    <string name="seek_bar_quality_subpixel">Subpixel</string>
     <string name="remove_from_blacklist">Hapus dari daftar hitam</string>
     <string name="add_to_blacklist">Tambahkan ke daftar hitam</string>
     <string name="reset_blacklist">Setel ulang daftar hitam</string>
