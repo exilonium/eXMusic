@@ -20,7 +20,7 @@ private object Brotli : Encoder {
     override fun decode(
         source: ByteReadChannel,
         coroutineContext: CoroutineContext
-    ) = BrotliInputStream(source.toInputStream()).toByteReadChannel()
+    ) = BrotliInputStream(source.toInputStream()).toByteReadChannel(context = coroutineContext)
 
     override fun encode(
         source: ByteReadChannel,

@@ -28,17 +28,21 @@ object LyricsPlus {
                 setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
                 setRequestProperty("Accept", "application/json, text/plain, */*")
             }
-            val code = conn.responseCode
-            if (code in 301..308) {
-                val loc = conn.getHeaderField("Location") ?: return null
-                currentUrl = if (loc.startsWith("http")) loc else URL(URL(currentUrl), loc).toString()
-                redirects++
-                continue
+            try {
+                val code = conn.responseCode
+                if (code in 301..308) {
+                    val loc = conn.getHeaderField("Location") ?: return null
+                    currentUrl = if (loc.startsWith("http")) loc else URL(URL(currentUrl), loc).toString()
+                    redirects++
+                    continue
+                }
+                if (code == 200) {
+                    return conn.inputStream.bufferedReader().use { it.readText() }
+                }
+                return null
+            } finally {
+                conn.disconnect()
             }
-            if (code == 200) {
-                return conn.inputStream.bufferedReader().use { it.readText() }
-            }
-            return null
         }
         null
     }.getOrNull()
@@ -324,12 +328,13 @@ object LyricsPlus {
             }
             var wordSynced: String? = null
             var fallback: String? = null
-            repeat(jobs.size) {
+            for (ignored in jobs.indices) {
                 val res = channel.receive()
                 if (res != null && wordSynced == null) {
                     if (SynchronizedLyricsParser.hasWordSync(res)) {
                         wordSynced = res
                         jobs.forEach { it.cancel() }
+                        break
                     } else if (fallback == null) {
                         fallback = res
                     }

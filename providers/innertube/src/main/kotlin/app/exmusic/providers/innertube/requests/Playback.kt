@@ -7,8 +7,8 @@ import app.exmusic.providers.innertube.models.Context
 import app.exmusic.providers.innertube.models.PlayerResponse
 import app.exmusic.providers.innertube.models.bodies.PlayerBody
 import app.exmusic.providers.utils.runCatchingCancellable
-import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CancellationException
@@ -88,12 +88,12 @@ fun Innertube.markPlaybackFailure(videoId: String, clientKey: String) {
  */
 private suspend fun Innertube.servesBytes(url: String, headers: Map<String, String>): Boolean =
     runCatchingCancellable {
-        val response: HttpResponse = probeClient.get(url) {
+        probeClient.prepareGet(url) {
             headers.forEach { (name, value) -> header(name, value) }
             header("Range", "bytes=0-1")
+        }.execute { response: HttpResponse ->
+            response.status == HttpStatusCode.PartialContent || response.status == HttpStatusCode.OK
         }
-
-        response.status == HttpStatusCode.PartialContent || response.status == HttpStatusCode.OK
     }?.getOrElse {
         logger.info("Could not probe a stream URL, assuming it plays: ${it.message}")
         true
