@@ -96,15 +96,19 @@ class PrecacheService : DownloadService(
             if (service !is PlayerService.Binder) return
             bound = true
             binder = service
-            waiters.forEach { it() }
-            waiters.clear()
+            synchronized(waiters) {
+                waiters.forEach { it() }
+                waiters.clear()
+            }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
             bound = false
             binder = null
-            waiters.forEach { it() }
-            waiters.clear()
+            synchronized(waiters) {
+                waiters.forEach { it() }
+                waiters.clear()
+            }
         }
     }
 
@@ -163,8 +167,10 @@ class PrecacheService : DownloadService(
         }
 
         val cache = BlockingDeferredCache {
-            suspendCancellableCoroutine {
-                waiters += { it.resume(Unit) }
+            if (binder == null) suspendCancellableCoroutine { cont ->
+                synchronized(waiters) {
+                    if (binder != null) cont.resume(Unit) else waiters += { cont.resume(Unit) }
+                }
             }
             binder?.cache ?: run {
                 toast(getString(R.string.error_pre_cache))
@@ -293,6 +299,7 @@ class PrecacheService : DownloadService(
     override fun onDestroy() {
         super.onDestroy()
 
+        progressUpdaterJob?.cancel()
         runCatching {
             if (bound) unbindService(serviceConnection)
         }.let { }

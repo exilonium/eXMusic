@@ -19,8 +19,8 @@ class CallValidator(
     private val packageManager = context.packageManager
 
     private val whitelist = runCatching {
-        context.resources.getXml(callerList)
-    }.getOrNull()?.let(Whitelist::parse) ?: Whitelist()
+        context.resources.getXml(callerList).use(Whitelist::parse)
+    }.getOrNull() ?: Whitelist()
     private val systemSignature = getPackageInfo("android")?.signature
 
     private val cache = mutableMapOf<Pair<String, Int>, Boolean>()
@@ -128,7 +128,7 @@ value class Whitelist(private val map: WhitelistMap = mapOf()) {
     }
 
     fun isWhitelisted(pak: String, signature: String) =
-        map[pak]?.first { it.signature == signature } != null
+        map[pak]?.any { it.signature == signature } == true
 
     data class Key(
         val signature: String,

@@ -99,16 +99,19 @@ sealed interface Logcat : Parcelable {
 
             var id = 0
 
-            @Suppress("LoopWithTooManyJumpStatements", "SwallowedException")
-            while (ctx.isActive) {
-                try {
-                    emit((reader.readLine() ?: break).toLine(id++))
-                } catch (_: IOException) {
-                    break
+            try {
+                @Suppress("LoopWithTooManyJumpStatements", "SwallowedException")
+                while (ctx.isActive) {
+                    try {
+                        emit((reader.readLine() ?: break).toLine(id++))
+                    } catch (_: IOException) {
+                        break
+                    }
                 }
+            } finally {
+                runCatching { reader.close() }.let { }
+                proc.destroy()
             }
-
-            proc.destroy()
         }.flowOn(Dispatchers.IO)
     }
 

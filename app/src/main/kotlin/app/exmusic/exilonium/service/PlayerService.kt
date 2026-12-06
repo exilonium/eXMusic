@@ -517,6 +517,9 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             if (cacheDeferred.isCompleted) cache.release() else cacheDeferred.cancel()
 
             loudnessEnhancer?.release()
+            bassBoost?.release()
+            reverb?.release()
+            if (isAtLeastAndroid6) audioManager?.unregisterAudioDeviceCallback(audioDeviceCallback)
             preferenceUpdaterJob?.cancel()
 
             coroutineScope.cancel()
@@ -1031,6 +1034,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             return
         }
         if (audioManager == null) audioManager = getSystemService<AudioManager>()
+        audioManager?.unregisterAudioDeviceCallback(audioDeviceCallback)
 
         audioDeviceCallback = object : AudioDeviceCallback() {
             private fun canPlayMusic(audioDeviceInfo: AudioDeviceInfo) =

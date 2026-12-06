@@ -86,21 +86,41 @@ class FallbackDataSourceFactory(
     private val fallback: DataSource.Factory
 ) : DataSource.Factory {
     inner class Source(private val parent: DataSource) : DataSource by parent {
-        override fun open(dataSpec: DataSpec) = runCatching {
-            parent.open(dataSpec)
-        }.getOrElse { ex ->
-            ex.printStackTrace()
+        private var active: DataSource? = null
 
-            runCatching {
-                fallback.createDataSource().open(dataSpec)
-            }.getOrElse { fallbackEx ->
-                fallbackEx.printStackTrace()
+        override fun open(dataSpec: DataSpec): Long {
+            active = null
+            return runCatching {
+                parent.open(dataSpec).also { active = parent }
+            }.getOrElse { ex ->
+                ex.printStackTrace()
 
-                throw ex
+                val fb = fallback.createDataSource()
+                runCatching {
+                    fb.open(dataSpec).also { active = fb }
+                }.getOrElse { fallbackEx ->
+                    fallbackEx.printStackTrace()
+                    runCatching { fb.close() }.let { }
+                    throw ex
+                }
             }
         }
 
-        override fun getResponseHeaders(): Map<String, List<String>> = parent.responseHeaders
+        override fun read(buffer: ByteArray, offset: Int, length: Int) =
+            (active ?: parent).read(buffer, offset, length)
+
+        override fun getUri() = (active ?: parent).uri
+
+        override fun getResponseHeaders(): Map<String, List<String>> =
+            (active ?: parent).responseHeaders
+
+        override fun close() {
+            try {
+                (active ?: parent).close()
+            } finally {
+                active = null
+            }
+        }
     }
 
     override fun createDataSource() = Source(upstream.createDataSource())
