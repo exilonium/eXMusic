@@ -625,14 +625,18 @@ fun Player(
             layoutState = playerBottomSheetState,
             binder = binder,
             beforeContent = {
-                if (playerLayout == PlayerPreferences.PlayerLayout.New) IconButton(
-                    onClick = { trackLoopEnabled = !trackLoopEnabled },
-                    icon = R.drawable.infinite,
-                    enabled = trackLoopEnabled,
+                val isNewLayout = playerLayout == PlayerPreferences.PlayerLayout.New
+                IconButton(
+                    onClick = {
+                        if (isNewLayout) trackLoopEnabled = !trackLoopEnabled
+                        else isShowingLyrics = !isShowingLyrics
+                    },
+                    icon = if (isNewLayout) R.drawable.infinite else R.drawable.lyrics,
+                    enabled = if (isNewLayout) trackLoopEnabled else isShowingLyrics,
                     modifier = Modifier
                         .padding(vertical = 8.dp)
                         .size(20.dp)
-                ) else Spacer(modifier = Modifier.width(20.dp))
+                )
             },
             afterContent = {
                 IconButton(
