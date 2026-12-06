@@ -867,7 +867,8 @@ fun Lyrics(
                     scrollInCode = true
                     try {
                         lazyListState.animateScrollToItem(
-                            index = currentSynchronizedLyrics.index + 1,
+                            index = (currentSynchronizedLyrics.index + 1)
+                                .coerceIn(0, currentSynchronizedLyrics.sentences.size),
                             scrollOffset = centerOffset
                         )
                     } finally {
@@ -890,7 +891,11 @@ fun Lyrics(
                         .fillMaxWidth()
                 ) {
                     item(key = "header", contentType = 0) {
-                        Spacer(modifier = Modifier.height(maxHeight))
+                        Spacer(
+                            modifier = Modifier.height(
+                                if (fullScreen) maxHeight * 0.2f else maxHeight * 0.35f
+                            )
+                        )
                     }
                     itemsIndexed(
                         items = synchronizedLyrics.sentences
@@ -974,7 +979,11 @@ fun Lyrics(
                         )
                     }
                     item(key = "footer", contentType = 0) {
-                        Spacer(modifier = Modifier.height(maxHeight))
+                        Spacer(
+                            modifier = Modifier.height(
+                                if (fullScreen) maxHeight * 0.65f else maxHeight * 0.55f
+                            )
+                        )
                     }
                 }
             } else BasicText(
