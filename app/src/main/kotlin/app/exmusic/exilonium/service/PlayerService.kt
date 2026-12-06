@@ -594,6 +594,19 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         }
     }
 
+    override fun onAudioSessionIdChanged(audioSessionId: Int) {
+        loudnessEnhancer?.release()
+        loudnessEnhancer = null
+        bassBoost?.release()
+        bassBoost = null
+        reverb?.release()
+        reverb = null
+
+        maybeNormalizeVolume()
+        maybeBassBoost()
+        maybeReverb()
+    }
+
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         crossfadeIn = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
             reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
@@ -786,6 +799,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             return
         }
 
+        if (player.audioSessionId == C.AUDIO_SESSION_ID_UNSET) return
+
         runCatching {
             if (loudnessEnhancer == null) loudnessEnhancer = LoudnessEnhancer(player.audioSessionId)
         }.onFailure { return }
@@ -973,6 +988,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             return
         }
 
+        if (player.audioSessionId == C.AUDIO_SESSION_ID_UNSET) return
+
         runCatching {
             if (bassBoost == null) bassBoost = BassBoost(0, player.audioSessionId)
             bassBoost?.setStrength(PlayerPreferences.bassBoostLevel.toShort())
@@ -992,6 +1009,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             reverb = null
             return
         }
+
+        if (player.audioSessionId == C.AUDIO_SESSION_ID_UNSET) return
 
         runCatching {
             if (reverb == null) reverb = PresetReverb(1, player.audioSessionId)
