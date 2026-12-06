@@ -67,6 +67,7 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -76,6 +77,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -88,8 +90,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.media3.common.C
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -125,6 +129,7 @@ import app.exmusic.exilonium.utils.LyricsPlus
 import app.exmusic.exilonium.utils.SynchronizedLyrics
 import app.exmusic.exilonium.utils.SynchronizedLyricsParser
 import app.exmusic.exilonium.utils.SynchronizedLyricsState
+import app.exmusic.exilonium.utils.bold
 import app.exmusic.exilonium.utils.center
 import app.exmusic.exilonium.utils.color
 import app.exmusic.exilonium.utils.isInPip
@@ -305,7 +310,8 @@ private fun WordSyncedLyricLine(
     isPlaying: Boolean,
     textStyle: TextStyle,
     modifier: Modifier = Modifier,
-    playbackSpeed: Float = 1f
+    playbackSpeed: Float = 1f,
+    contentAlignment: Alignment = Alignment.Center
 ) {
     val currentPositionProvider by rememberUpdatedState(positionProvider)
     val currentPlaybackSpeed by rememberUpdatedState(playbackSpeed)
@@ -377,7 +383,7 @@ private fun WordSyncedLyricLine(
 
     Box(
         modifier = modifier,
-        contentAlignment = Alignment.Center
+        contentAlignment = contentAlignment
     ) {
         BasicText(
             text = sentence.text,
@@ -436,7 +442,10 @@ fun Lyrics(
     },
     shouldKeepScreenAwake: Boolean = PlayerPreferences.lyricsKeepScreenAwake,
     shouldUpdateLyrics: Boolean = true,
-    showControls: Boolean = true
+    showControls: Boolean = true,
+    fullScreen: Boolean = false,
+    onToggleControls: (() -> Unit)? = null,
+    onShowControls: (() -> Unit)? = null
 ) = AnimatedVisibility(
     visible = isDisplayed,
     enter = fadeIn(),
@@ -702,11 +711,19 @@ fun Lyrics(
     BoxWithConstraints(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .pointerInput(Unit) {
-                detectTapGestures(onTap = { onDismiss() })
+            .let {
+                if (fullScreen && onToggleControls == null) it
+                else it.pointerInput(fullScreen, onToggleControls) {
+                    detectTapGestures(
+                        onTap = {
+                            if (fullScreen) onToggleControls?.invoke()
+                            else onDismiss()
+                        }
+                    )
+                }
             }
             .fillMaxSize()
-            .background(colorPalette.overlay)
+            .background(if (fullScreen) Color.Transparent else colorPalette.overlay)
     ) {
         val animatedHeight by animateDpAsState(
             targetValue = this.maxHeight, // `this` needed, thanks Android Lint!
@@ -793,6 +810,10 @@ fun Lyrics(
                 }
                 var autoScroll by remember(synchronizedLyrics) { mutableStateOf(true) }
 
+                LaunchedEffect(dragged) {
+                    if (fullScreen && dragged) onShowControls?.invoke()
+                }
+
                 LaunchedEffect(isPlaying) {
                     if (isPlaying && !isManualScrolling) {
                         autoScroll = true
@@ -810,6 +831,7 @@ fun Lyrics(
 
                 LaunchedEffect(synchronizedLyrics) {
                     val currentSynchronizedLyrics = synchronizedLyrics ?: return@LaunchedEffect
+                    currentSynchronizedLyrics.update()
                     while (true) {
                         // Sleep until the next sentence is due instead of polling at 20 Hz; the
                         // cap keeps seeks and speed changes from stalling the scroll for long
@@ -837,7 +859,10 @@ fun Lyrics(
                 ) {
                     if (!autoScroll || isManualScrolling) return@LaunchedEffect
                     val currentSynchronizedLyrics = synchronizedLyrics ?: return@LaunchedEffect
-                    val centerOffset = with(density) { (-animatedHeight / 3).roundToPx() }
+                    val centerOffset = with(density) {
+                        if (fullScreen) (-animatedHeight * 0.18f).roundToPx()
+                        else (-animatedHeight / 3).roundToPx()
+                    }
 
                     scrollInCode = true
                     try {
@@ -850,11 +875,15 @@ fun Lyrics(
                     }
                 }
 
-                val lyricStyle = typography.xs.center.medium
+                val lyricStyle = if (fullScreen) typography.xxl.bold.copy(
+                    fontSize = 32.sp,
+                    lineHeight = 40.sp,
+                    textAlign = TextAlign.Start
+                ) else typography.xs.center.medium
 
                 if (synchronizedLyrics != null) LazyColumn(
                     state = lazyListState,
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                    horizontalAlignment = if (fullScreen) Alignment.Start else Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                     modifier = Modifier
                         .verticalFadingEdge()
@@ -871,17 +900,30 @@ fun Lyrics(
                         val isCurrentLine = index == synchronizedLyrics.index
 
                         val color by animateColorAsState(
-                            if (pressed || isCurrentLine) Color.White
-                            else colorPalette.textDisabled
+                            when {
+                                pressed || isCurrentLine -> Color.White
+                                fullScreen -> Color.White.copy(alpha = 0.35f)
+                                else -> colorPalette.textDisabled
+                            }
                         )
                         val scale by animateFloatAsState(
-                            targetValue = if (pressed) PRESSED_LINE_SCALE else 1f,
+                            targetValue = when {
+                                pressed -> PRESSED_LINE_SCALE
+                                fullScreen && !isCurrentLine -> 0.98f
+                                else -> 1f
+                            },
+                            label = ""
+                        )
+                        val blurRadius by animateDpAsState(
+                            targetValue = if (!fullScreen || isCurrentLine || dragged) 0.dp
+                            else (kotlin.math.abs(index - synchronizedLyrics.index) * 0.75f)
+                                .coerceAtMost(2.5f).dp,
                             label = ""
                         )
 
                         val lineModifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 48.dp)
+                            .padding(horizontal = if (fullScreen) 24.dp else 48.dp)
                             .clickable(
                                 interactionSource = interactionSource,
                                 indication = ripple(),
@@ -898,21 +940,33 @@ fun Lyrics(
                             .graphicsLayer {
                                 scaleX = scale
                                 scaleY = scale
+                                if (fullScreen) transformOrigin = TransformOrigin(0f, 0.5f)
                             }
-                            .padding(vertical = 4.dp)
+                            .then(if (blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier)
+                            .padding(vertical = if (fullScreen) 12.dp else 4.dp)
 
-                        if (sentence.text.isBlank()) Image(
-                            painter = painterResource(R.drawable.musical_notes),
-                            contentDescription = null,
-                            colorFilter = ColorFilter.tint(color),
-                            modifier = lineModifier.height(typography.xs.fontSize.dp)
-                        ) else if (isCurrentLine && sentence.isWordSynced && isWordSyncedEnabled) WordSyncedLyricLine(
+                        if (sentence.text.isBlank()) Box(
+                            modifier = lineModifier,
+                            contentAlignment = if (fullScreen) Alignment.CenterStart else Alignment.Center
+                        ) {
+                            Image(
+                                painter = painterResource(
+                                    if (fullScreen) R.drawable.ellipsis_horizontal
+                                    else R.drawable.musical_notes
+                                ),
+                                contentDescription = null,
+                                colorFilter = ColorFilter.tint(color),
+                                modifier = if (fullScreen) Modifier.size(28.dp)
+                                else Modifier.height(typography.xs.fontSize.dp)
+                            )
+                        } else if (isCurrentLine && sentence.isWordSynced && isWordSyncedEnabled) WordSyncedLyricLine(
                             sentence = sentence,
                             positionProvider = synchronizedLyrics.positionProvider,
                             isPlaying = isPlaying,
                             textStyle = lyricStyle,
                             modifier = lineModifier,
-                            playbackSpeed = binder?.player?.playbackParameters?.speed ?: 1f
+                            playbackSpeed = binder?.player?.playbackParameters?.speed ?: 1f,
+                            contentAlignment = if (fullScreen) Alignment.CenterStart else Alignment.Center
                         ) else BasicText(
                             text = sentence.text,
                             style = lyricStyle.color(color),
@@ -925,7 +979,8 @@ fun Lyrics(
                 }
             } else BasicText(
                 text = lyrics?.fixed.orEmpty(),
-                style = typography.xs.center.medium.color(colorPalette.onOverlay),
+                style = if (fullScreen) typography.l.bold.color(Color.White.copy(alpha = 0.9f))
+                else typography.xs.center.medium.color(colorPalette.onOverlay),
                 modifier = Modifier
                     .verticalFadingEdge()
                     .verticalScroll(rememberScrollState())
@@ -950,7 +1005,7 @@ fun Lyrics(
             // With no lyrics the overlay is a bare scrim, so a tap anywhere already dismisses it and
             // an explicit close button is only clutter. It exists because tapping a synchronized
             // line seeks instead of dismissing, which cannot happen when there are no lines.
-            if (!text.isNullOrBlank() && !error) Box(
+            if (!fullScreen && !text.isNullOrBlank() && !error) Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .align(Alignment.BottomStart)

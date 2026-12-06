@@ -2,9 +2,12 @@ package app.exmusic.exilonium.ui.screens.player
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
@@ -43,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -92,7 +96,8 @@ fun Controls(
     position: Long,
     modifier: Modifier = Modifier,
     isSeekBarActive: Boolean = shouldBePlaying,
-    layout: PlayerPreferences.PlayerLayout = PlayerPreferences.playerLayout
+    layout: PlayerPreferences.PlayerLayout = PlayerPreferences.playerLayout,
+    isFullScreenLyrics: Boolean = false
 ) {
     val shouldBePlayingTransition = updateTransition(
         targetState = shouldBePlaying,
@@ -115,7 +120,8 @@ fun Controls(
             likedAt = likedAt,
             setLikedAt = setLikedAt,
             playButtonRadius = playButtonRadius,
-            modifier = modifier
+            modifier = modifier,
+            isFullScreenLyrics = isFullScreenLyrics
         )
 
         PlayerPreferences.PlayerLayout.New -> ModernControls(
@@ -127,7 +133,8 @@ fun Controls(
             likedAt = likedAt,
             setLikedAt = setLikedAt,
             playButtonRadius = playButtonRadius,
-            modifier = modifier
+            modifier = modifier,
+            isFullScreenLyrics = isFullScreenLyrics
         )
     }
 }
@@ -142,9 +149,25 @@ private fun ClassicControls(
     likedAt: Long?,
     setLikedAt: (Long?) -> Unit,
     playButtonRadius: Dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isFullScreenLyrics: Boolean = false
 ) = with(PlayerPreferences) {
     val (colorPalette) = LocalAppearance.current
+    val sideWeight by animateFloatAsState(
+        targetValue = if (isFullScreenLyrics) 0.001f else 1f,
+        animationSpec = tween(280, easing = FastOutSlowInEasing),
+        label = "sideWeight"
+    )
+    val playButtonSize by animateDpAsState(
+        targetValue = if (isFullScreenLyrics) 52.dp else 64.dp,
+        animationSpec = tween(280, easing = FastOutSlowInEasing),
+        label = "playButtonSize"
+    )
+    val playIconSize by animateDpAsState(
+        targetValue = if (isFullScreenLyrics) 26.dp else 32.dp,
+        animationSpec = tween(280, easing = FastOutSlowInEasing),
+        label = "playIconSize"
+    )
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -153,7 +176,9 @@ private fun ClassicControls(
             .padding(horizontal = 32.dp)
     ) {
         Spacer(modifier = Modifier.weight(1f))
-        MediaInfo(media)
+        AnimatedVisibility(visible = !isFullScreenLyrics) {
+            MediaInfo(media)
+        }
         Spacer(modifier = Modifier.weight(1f))
         SeekBar(
             binder = binder,
@@ -169,15 +194,16 @@ private fun ClassicControls(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
-            IconButton(
+            if (sideWeight > 0.01f) IconButton(
                 icon = if (likedAt == null) R.drawable.heart_outline else R.drawable.heart,
                 color = colorPalette.favoritesIcon,
                 onClick = {
                     setLikedAt(if (likedAt == null) System.currentTimeMillis() else null)
                 },
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(sideWeight)
                     .size(24.dp)
+                    .graphicsLayer { alpha = sideWeight }
             )
 
             IconButton(
@@ -206,13 +232,13 @@ private fun ClassicControls(
                         fill = colorPalette.playerControl,
                         shape = playButtonRadius.roundedShape
                     )
-                    .size(64.dp)
+                    .size(playButtonSize)
             ) {
                 AnimatedPlayPauseButton(
                     playing = shouldBePlaying,
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .size(32.dp)
+                        .size(playIconSize)
                 )
             }
 
@@ -227,13 +253,14 @@ private fun ClassicControls(
                     .size(24.dp)
             )
 
-            IconButton(
+            if (sideWeight > 0.01f) IconButton(
                 icon = R.drawable.infinite,
                 enabled = trackLoopEnabled,
                 onClick = { trackLoopEnabled = !trackLoopEnabled },
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(sideWeight)
                     .size(24.dp)
+                    .graphicsLayer { alpha = sideWeight }
             )
         }
 
@@ -252,9 +279,20 @@ private fun ModernControls(
     setLikedAt: (Long?) -> Unit,
     playButtonRadius: Dp,
     modifier: Modifier = Modifier,
+    isFullScreenLyrics: Boolean = false,
     controlHeight: Dp = 64.dp
 ) {
     val (colorPalette) = LocalAppearance.current
+    val sideWeight by animateFloatAsState(
+        targetValue = if (isFullScreenLyrics) 0.001f else 1f,
+        animationSpec = tween(280, easing = FastOutSlowInEasing),
+        label = "sideWeight"
+    )
+    val animatedControlHeight by animateDpAsState(
+        targetValue = if (isFullScreenLyrics) 52.dp else controlHeight,
+        animationSpec = tween(280, easing = FastOutSlowInEasing),
+        label = "animatedControlHeight"
+    )
 
     val previousButtonContent: @Composable RowScope.() -> Unit = {
         SkipButton(
@@ -284,7 +322,9 @@ private fun ModernControls(
             .padding(horizontal = 32.dp)
     ) {
         Spacer(modifier = Modifier.weight(1f))
-        MediaInfo(media)
+        AnimatedVisibility(visible = !isFullScreenLyrics) {
+            MediaInfo(media)
+        }
         Spacer(modifier = Modifier.weight(1f))
 
         Row(
@@ -297,7 +337,7 @@ private fun ModernControls(
                 radius = playButtonRadius,
                 shouldBePlaying = shouldBePlaying,
                 modifier = Modifier
-                    .height(controlHeight)
+                    .height(animatedControlHeight)
                     .weight(if (PlayerPreferences.showLike) 3f else 4f)
             )
             SkipButton(
@@ -312,7 +352,13 @@ private fun ModernControls(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (PlayerPreferences.showLike) likeButtonContent() else previousButtonContent()
+            if (sideWeight > 0.01f) Row(
+                modifier = Modifier
+                    .weight(sideWeight)
+                    .graphicsLayer { alpha = sideWeight }
+            ) {
+                if (PlayerPreferences.showLike) likeButtonContent() else previousButtonContent()
+            }
 
             Column(modifier = Modifier.weight(4f)) {
                 SeekBar(

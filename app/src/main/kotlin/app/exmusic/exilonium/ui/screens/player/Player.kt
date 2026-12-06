@@ -4,8 +4,14 @@ import android.os.Build
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -51,7 +57,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
@@ -114,6 +123,7 @@ import app.exmusic.exilonium.utils.shouldBePlaying
 import app.exmusic.exilonium.utils.thumbnail
 import app.exmusic.providers.innertube.models.NavigationEndpoint
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.absoluteValue
 import kotlin.math.roundToLong
@@ -411,8 +421,18 @@ fun Player(
     ) {
         var isShowingStatsForNerds by rememberSaveable { mutableStateOf(false) }
         var isShowingLyricsDialog by rememberSaveable { mutableStateOf(false) }
-
-        if (isShowingLyricsDialog) LyricsDialog(onDismiss = { isShowingLyricsDialog = false })
+        var hideLyricsControls by rememberSaveable(isShowingLyricsDialog) { mutableStateOf(false) }
+        LaunchedEffect(isShowingLyricsDialog, hideLyricsControls, shouldBePlaying) {
+            if (isShowingLyricsDialog && !hideLyricsControls && shouldBePlaying) {
+                delay(4000L)
+                hideLyricsControls = true
+            }
+        }
+        val lyricsProgress by animateFloatAsState(
+            targetValue = if (isShowingLyricsDialog) 1f else 0f,
+            animationSpec = tween(280, easing = FastOutSlowInEasing),
+            label = "lyricsProgress"
+        )
 
         val playerBottomSheetState = rememberBottomSheetState(
             dismissedBound = 64.dp + horizontalBottomPaddingValues.calculateBottomPadding(),
@@ -433,6 +453,13 @@ fun Player(
                 .background(colorPalette.background0)
         )
 
+        if (lyricsProgress > 0f) Spacer(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(shape)
+                .background(Color.Black.copy(alpha = 0.35f * lyricsProgress))
+        )
+
         val containerModifier = Modifier
             .clip(shape)
             .padding(
@@ -440,7 +467,10 @@ fun Player(
                     .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
                     .asPaddingValues()
             )
-            .padding(bottom = playerBottomSheetState.collapsedBound)
+            .padding(
+                bottom = if (isShowingLyricsDialog && hideLyricsControls) 0.dp
+                else playerBottomSheetState.collapsedBound
+            )
 
         val thumbnailContent: @Composable (modifier: Modifier) -> Unit = { innerModifier ->
             Pip(
@@ -487,9 +517,63 @@ fun Player(
                 shouldBePlaying = shouldBePlaying,
                 isSeekBarActive = shouldBePlaying && !layoutState.collapsed,
                 position = position,
-                modifier = innerModifier
+                modifier = innerModifier,
+                isFullScreenLyrics = isShowingLyricsDialog
             )
         }
+
+        val topAreaContent: @Composable (Modifier) -> Unit = { thumbModifier ->
+            Box(contentAlignment = Alignment.Center) {
+                if (lyricsProgress < 1f) Box(
+                    modifier = Modifier.graphicsLayer {
+                        alpha = 1f - lyricsProgress
+                        val s = 1f - 0.08f * lyricsProgress
+                        scaleX = s
+                        scaleY = s
+                    }
+                ) {
+                    thumbnailContent(thumbModifier)
+                }
+
+                AnimatedVisibility(
+                    visible = isShowingLyricsDialog,
+                    enter = scaleIn(
+                        initialScale = 0.88f,
+                        transformOrigin = TransformOrigin(0.5f, 0.35f),
+                        animationSpec = tween(280, easing = FastOutSlowInEasing)
+                    ) + fadeIn(tween(240)),
+                    exit = scaleOut(
+                        targetScale = 0.88f,
+                        transformOrigin = TransformOrigin(0.5f, 0.35f),
+                        animationSpec = tween(220)
+                    ) + fadeOut(tween(180))
+                ) {
+                    LyricsDialog(
+                        onDismiss = { isShowingLyricsDialog = false },
+                        hideControls = hideLyricsControls,
+                        onToggleControls = { hideLyricsControls = !hideLyricsControls },
+                        onShowControls = { hideLyricsControls = false }
+                    )
+                }
+            }
+        }
+
+        val topPadding by animateDpAsState(
+            targetValue = if (isShowingLyricsDialog) 8.dp else 54.dp,
+            animationSpec = tween(280, easing = FastOutSlowInEasing),
+            label = "topPadding"
+        )
+        val topWeight by animateFloatAsState(
+            targetValue = if (isShowingLyricsDialog) 3.6f else 1.25f,
+            animationSpec = tween(280, easing = FastOutSlowInEasing),
+            label = "topWeight"
+        )
+
+        val controlsWeight by animateFloatAsState(
+            targetValue = if (isShowingLyricsDialog && hideLyricsControls) 0.001f else 1f,
+            animationSpec = tween(280, easing = FastOutSlowInEasing),
+            label = "controlsWeight"
+        )
 
         if (isLandscape) Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -498,34 +582,36 @@ fun Player(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .weight(0.66f)
+                    .weight(if (isShowingLyricsDialog) 1.2f else 0.66f)
                     .padding(bottom = 16.dp)
             ) {
-                thumbnailContent(Modifier.padding(horizontal = 16.dp))
+                topAreaContent(Modifier.padding(horizontal = 16.dp))
             }
 
-            controlsContent(
+            if (controlsWeight > 0.01f) controlsContent(
                 Modifier
                     .padding(vertical = 8.dp)
                     .fillMaxHeight()
-                    .weight(1f)
+                    .weight(controlsWeight)
+                    .graphicsLayer { alpha = controlsWeight }
             )
         } else Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = containerModifier.padding(top = 54.dp)
+            modifier = containerModifier.padding(top = topPadding)
         ) {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.weight(1.25f)
+                modifier = Modifier.weight(topWeight)
             ) {
-                thumbnailContent(Modifier.padding(horizontal = 32.dp, vertical = 8.dp))
+                topAreaContent(Modifier.padding(horizontal = 32.dp, vertical = 8.dp))
             }
 
-            controlsContent(
+            if (controlsWeight > 0.01f) controlsContent(
                 Modifier
                     .padding(vertical = 8.dp)
                     .fillMaxWidth()
-                    .weight(1f)
+                    .weight(controlsWeight)
+                    .graphicsLayer { alpha = controlsWeight }
             )
         }
 
@@ -626,15 +712,25 @@ fun Player(
             binder = binder,
             beforeContent = {
                 val isNewLayout = playerLayout == PlayerPreferences.PlayerLayout.New
-                IconButton(
-                    onClick = {
-                        if (isNewLayout) trackLoopEnabled = !trackLoopEnabled
-                        else isShowingLyrics = !isShowingLyrics
-                    },
-                    icon = if (isNewLayout) R.drawable.infinite else R.drawable.lyrics,
-                    enabled = if (isNewLayout) trackLoopEnabled else isShowingLyrics,
+                if (isNewLayout) IconButton(
+                    onClick = { trackLoopEnabled = !trackLoopEnabled },
+                    icon = R.drawable.infinite,
+                    enabled = trackLoopEnabled,
                     modifier = Modifier
                         .padding(vertical = 8.dp)
+                        .size(20.dp)
+                ) else IconButton(
+                    onClick = { isShowingLyricsDialog = !isShowingLyricsDialog },
+                    icon = R.drawable.lyrics,
+                    color = colorPalette.text,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(
+                            colorPalette.text.copy(
+                                alpha = if (isShowingLyricsDialog) 0.18f else 0f
+                            )
+                        )
+                        .padding(10.dp)
                         .size(20.dp)
                 )
             },
@@ -662,7 +758,12 @@ fun Player(
                         .size(20.dp)
                 )
             },
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .graphicsLayer {
+                    alpha = controlsWeight
+                    translationY = playerBottomSheetState.collapsedBound.toPx() * (1f - controlsWeight)
+                },
             shape = shape
         )
     }
