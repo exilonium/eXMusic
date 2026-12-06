@@ -1,0 +1,6 @@
+* Fixed tablet artwork clipping, seekbar tap jumps, and cache bar
+* Fixed audio effects (bass boost, reverb, normalization) on startup
+* Fixed resource leaks, lyrics hangs, and smoother UI animations
+From 1.6.0:
+* Faster app launch, smoother mini-player, and hold-to-seek with haptics
+* Word-by-word lyrics with timing dial, sharper song artwork, etc.
