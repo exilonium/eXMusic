@@ -269,7 +269,7 @@ fun HomeSongs(
                         .animateItem()
                         .let {
                             if (AppearancePreferences.swipeToHideSong) it.swipeToClose(
-                                key = filteredItems,
+                                key = song.id,
                                 requireUnconsumed = true
                             ) { animationJob ->
                                 if (AppearancePreferences.swipeToHideSongConfirm)

@@ -79,15 +79,19 @@ fun HomeLocalSongs(onSearchClick: () -> Unit) = with(OrderPreferences) {
         if (hasPermission) context.musicFilesAsFlow().collect()
     }
 
-    if (hasPermission) HomeSongs(
-        onSearchClick = onSearchClick,
-        songProvider = {
+    val songProvider = remember(localSongSortBy, localSongSortOrder) {
+        {
             Database.songs(
                 sortBy = localSongSortBy,
                 sortOrder = localSongSortOrder,
                 isLocal = true
             ).map { songs -> songs.filter { it.durationText != "0:00" } }
-        },
+        }
+    }
+
+    if (hasPermission) HomeSongs(
+        onSearchClick = onSearchClick,
+        songProvider = songProvider,
         sortBy = localSongSortBy,
         setSortBy = { localSongSortBy = it },
         sortOrder = localSongSortOrder,

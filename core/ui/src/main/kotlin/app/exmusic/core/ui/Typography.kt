@@ -5,6 +5,7 @@ import android.os.Parcelable
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.PlatformTextStyle
@@ -75,15 +76,17 @@ private val googleFontsProvider = GoogleFont.Provider(
 fun googleFontsAvailable(): Boolean {
     val context = LocalContext.current
 
-    return runCatching {
-        googleFontsProvider.isAvailableOnDevice(context.applicationContext)
-    }.getOrElse {
-        it.printStackTrace()
-        if (it is IllegalStateException) Log.e(
-            "Typography",
-            "Google Fonts certificates don't match. Is the user using a VPN?"
-        )
-        false
+    return remember(context) {
+        runCatching {
+            googleFontsProvider.isAvailableOnDevice(context.applicationContext)
+        }.getOrElse {
+            it.printStackTrace()
+            if (it is IllegalStateException) Log.e(
+                "Typography",
+                "Google Fonts certificates don't match. Is the user using a VPN?"
+            )
+            false
+        }
     }
 }
 

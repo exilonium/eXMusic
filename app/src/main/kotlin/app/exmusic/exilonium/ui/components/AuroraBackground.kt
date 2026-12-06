@@ -49,6 +49,8 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.size.Scale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.random.Random
 
 private const val PALETTE_THUMBNAIL_SIZE = 200
@@ -98,10 +100,12 @@ fun AuroraBackground(
         val image = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image
         val bitmap = image?.asDrawable(resources)?.toBitmap()
 
-        if (bitmap != null) palette = Palette
-            .from(bitmap)
-            .maximumColorCount(PALETTE_MAXIMUM_COLOR_COUNT)
-            .generate()
+        if (bitmap != null) palette = withContext(Dispatchers.Default) {
+            Palette
+                .from(bitmap)
+                .maximumColorCount(PALETTE_MAXIMUM_COLOR_COUNT)
+                .generate()
+        }
     }
 
     // The most populated swatches read closer to the artwork than vibrant/muted ever does

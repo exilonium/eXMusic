@@ -24,7 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -33,6 +33,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.exmusic.core.ui.utils.px
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +43,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import kotlin.time.Duration
 
 @Stable
@@ -55,11 +57,14 @@ value class SwipeState @PublishedApi internal constructor(
         private val animatables = mutableListOf<Animatable<Float, AnimationVector1D>>()
         private val coroutineScope = CoroutineScope(Dispatchers.IO)
 
-        fun acquire() = animatables.removeFirstOrNull() ?: Animatable(0f)
+        fun acquire() = synchronized(animatables) {
+            animatables.removeFirstOrNull()
+        } ?: Animatable(0f)
+
         fun recycle(animatable: Animatable<Float, AnimationVector1D>) {
             coroutineScope.launch {
                 animatable.snapTo(0f)
-                animatables += animatable
+                synchronized(animatables) { animatables += animatable }
             }
         }
     }
@@ -201,14 +206,16 @@ fun Modifier.onSwipe(
             }
         }
     }.let { modifier ->
-        when {
-            animateOffset && orientation == Orientation.Horizontal ->
-                modifier.offset(x = swipeState.calculateOffset(bounds = bounds))
+        if (!animateOffset) modifier
+        else modifier.offset {
+            val px = swipeState.offset.value.let { value ->
+                bounds?.let { value.coerceIn(it.start.toPx(), it.endInclusive.toPx()) } ?: value
+            }.roundToInt()
 
-            animateOffset && orientation == Orientation.Vertical ->
-                modifier.offset(y = swipeState.calculateOffset(bounds = bounds))
-
-            else -> modifier
+            when (orientation) {
+                Orientation.Horizontal -> IntOffset(px, 0)
+                Orientation.Vertical -> IntOffset(0, px)
+            }
         }
     }
 }
@@ -231,7 +238,10 @@ fun Modifier.swipeToClose(
 
     this
         .onSizeChanged { currentWidth = it.width }
-        .alpha((currentWidthDp + swipeState.calculateOffset(bounds = bounds)) / currentWidthDp)
+        .graphicsLayer {
+            val width = currentWidth.toFloat()
+            alpha = if (width > 0f) (width + swipeState.offset.value.coerceIn(-width, 0f)) / width else 1f
+        }
         .onSwipe(
             state = swipeState,
             key = key,
