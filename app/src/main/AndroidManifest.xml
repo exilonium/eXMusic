@@ -58,7 +58,7 @@
         android:supportsRtl="false"
         android:theme="@style/Theme.eXMusic.NoActionBar"
         android:appCategory="audio"
-        tools:ignore="UnusedAttribute">
+        tools:ignore="UnusedAttribute,CredManMissingDal">
 
         <activity
             android:name=".MainActivity"

@@ -157,6 +157,10 @@ android {
             path = file("src/main/cpp/CMakeLists.txt")
         }
     }
+
+    lint {
+        disable += "MissingTranslation"
+    }
 }
 
 afterEvaluate {

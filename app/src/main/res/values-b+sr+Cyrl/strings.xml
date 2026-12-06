@@ -351,14 +351,17 @@
     <string name="reverb_plate">Плоча</string>
     <plurals name="format_reset_blacklist_description">
         <item quantity="one">Уклони %1$s песму са црне листе</item>
+        <item quantity="few">Уклони %1$s песме са црне листе</item>
         <item quantity="other">Уклони све %1$s песме са црне листе</item>
     </plurals>
     <plurals name="format_reset_quick_picks_amount">
         <item quantity="one">Обриши %1$s репродукцију</item>
+        <item quantity="few">Обриши %1$s репродукције</item>
         <item quantity="other">Обриши %1$s репродукција</item>
     </plurals>
     <plurals name="song_count_plural">
         <item quantity="one">%1$d песма</item>
+        <item quantity="few">%1$d песме</item>
         <item quantity="other">%1$d песама</item>
     </plurals>
     <string name="haptic_feedback">Омогући хаптику</string>

@@ -652,6 +652,7 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
     }
 }
 
+@androidx.annotation.OptIn(UnstableApi::class)
 object Dependencies {
     lateinit var application: MainApplication
         private set
@@ -688,17 +689,14 @@ object Dependencies {
 
     var initialQueueItem by mutableStateOf<MediaItem?>(null)
 
-    @androidx.annotation.OptIn(UnstableApi::class)
     private var prewarmedCache: Deferred<Cache>? = null
 
-    @androidx.annotation.OptIn(UnstableApi::class)
     fun prewarmCache() {
         if (prewarmedCache == null) {
             prewarmedCache = coroutineScope.async { PlayerService.createCache(application) }
         }
     }
 
-    @androidx.annotation.OptIn(UnstableApi::class)
     fun takeOrCreateCacheDeferred(context: Context): Deferred<Cache> =
         prewarmedCache?.also { prewarmedCache = null }
             ?: coroutineScope.async { PlayerService.createCache(context) }
