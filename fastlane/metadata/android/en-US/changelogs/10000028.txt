@@ -1,0 +1,6 @@
+* Faster app launch and smoother mini-player behavior
+* Word-by-word lyrics with a simpler timing offset dial
+* Hold and slide the mini-player to seek, with haptic feedback
+* Smoother seeking, caching, and song preloading
+* Sharper song artwork with long-press title copy
+* General stability fixes and under-the-hood updates
