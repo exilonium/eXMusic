@@ -24,10 +24,10 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -81,7 +81,7 @@ fun Thumbnail(
     likedAt: Long?,
     setLikedAt: (Long?) -> Unit,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.FillWidth,
+    contentScale: ContentScale = ContentScale.Fit,
     shouldShowSynchronizedLyrics: Boolean = PlayerPreferences.isShowingSynchronizedLyrics,
     setShouldShowSynchronizedLyrics: (Boolean) -> Unit = {
         PlayerPreferences.isShowingSynchronizedLyrics = it
@@ -159,9 +159,11 @@ fun Thumbnail(
             label = ""
         )
 
+        var aspectRatio by remember(currentWindow) { mutableFloatStateOf(1f) }
+
         if (currentWindow != null) Box(
             modifier = Modifier
-                .fillMaxWidth()
+                .let { if (isInPip) it.fillMaxSize() else it.aspectRatio(aspectRatio) }
                 .clip(if (isInPip) RectangleShape else thumbnailShape)
                 .shadow(
                     elevation = shadowElevation,
@@ -178,6 +180,12 @@ fun Thumbnail(
                 error = painterResource(id = R.drawable.ic_launcher_foreground),
                 contentDescription = null,
                 contentScale = contentScale,
+                onSuccess = { state ->
+                    val image = state.result.image
+                    if (image.width > 0 && image.height > 0) {
+                        aspectRatio = image.width.toFloat() / image.height
+                    }
+                },
                 modifier = Modifier
                     .pointerInput(Unit) {
                         detectTapGestures(
@@ -195,7 +203,7 @@ fun Thumbnail(
                         )
                     }
                     .align(Alignment.Center)
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .background(colorPalette.background0)
                     .let {
                         if (blurRadius == 0.dp) it else it.blur(radius = blurRadius)
