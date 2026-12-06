@@ -59,12 +59,16 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.ContentMetadata
 import app.exmusic.core.ui.LocalAppearance
 import app.exmusic.core.ui.utils.roundedShape
+import app.exmusic.exilonium.Database
 import app.exmusic.exilonium.models.ui.UiMedia
 import app.exmusic.exilonium.preferences.PlayerPreferences
+import app.exmusic.exilonium.service.LOCAL_KEY_PREFIX
 import app.exmusic.exilonium.service.PlayerService
 import app.exmusic.exilonium.utils.formatAsDuration
 import app.exmusic.exilonium.utils.semiBold
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -101,7 +105,7 @@ fun SeekBar(
         if (kotlin.math.abs(position - target) < 1000L) {
             pendingSeekTarget = null
         } else {
-            delay(500L)
+            delay(1500L)
             pendingSeekTarget = null
         }
     }
@@ -112,9 +116,24 @@ fun SeekBar(
         label = ""
     )
 
+    var formatContentLength by remember(media.id) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(media.id) {
+        if (!media.id.startsWith(LOCAL_KEY_PREFIX)) {
+            Database
+                .format(media.id)
+                .map { it?.contentLength }
+                .distinctUntilChanged()
+                .collect { formatContentLength = it }
+        }
+    }
+
     val bufferedFraction = range.fractionOf(binder.player.bufferedPosition)
-    val diskCachedFraction = remember(media.id, position / 2000L) {
-        val contentLength = ContentMetadata.getContentLength(binder.cache.getContentMetadata(media.id))
+    val diskCachedFraction = remember(media.id, formatContentLength, position / 2000L) {
+        if (media.id.startsWith(LOCAL_KEY_PREFIX)) return@remember 1f
+
+        val contentLength = formatContentLength
+            ?.takeIf { it > 0L }
+            ?: ContentMetadata.getContentLength(binder.cache.getContentMetadata(media.id))
         if (contentLength > 0L) {
             (binder.cache.getCachedBytes(media.id, 0L, contentLength).toFloat() / contentLength)
                 .coerceIn(0f, 1f)
@@ -157,7 +176,7 @@ fun SeekBar(
             )
         }
 
-    val displayPosition = scrubbingPosition ?: pendingSeekTarget ?: animatedPosition.toLong()
+    val displayPosition = scrubbingPosition ?: animatedPosition.toLong()
     when (style) {
         PlayerPreferences.SeekBarStyle.Static -> {
             ClassicSeekBarBody(
@@ -361,12 +380,13 @@ private fun WavySeekBarBody(
                     .fillMaxSize()
                     .align(Alignment.Center)
             ) {
-                drawLine(
+                val startX = fraction * size.width
+                val endX = cachedFraction * size.width
+                drawRoundRect(
                     color = color.copy(alpha = 0.28f),
-                    start = Offset(x = fraction * size.width, y = center.y),
-                    end = Offset(x = cachedFraction * size.width, y = center.y),
-                    strokeWidth = size.height,
-                    cap = StrokeCap.Round
+                    topLeft = Offset(x = startX, y = 0f),
+                    size = Size(width = (endX - startX).coerceAtLeast(0f), height = size.height),
+                    cornerRadius = CornerRadius(size.height / 2f)
                 )
             }
 
