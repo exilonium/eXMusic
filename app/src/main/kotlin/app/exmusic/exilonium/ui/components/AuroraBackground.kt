@@ -21,10 +21,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -65,6 +68,7 @@ private val BLUR_RADIUS = 120.dp
 // is what makes the aurora affordable to keep animating behind the player's sheets.
 private const val DRIFT_STEP = 0.002f
 private const val ROTATION_STEP = 0.25f
+private const val AURORA_DOWNSCALE = 8f
 
 private val blurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
@@ -79,7 +83,8 @@ private val blurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 fun AuroraBackground(
     artworkUri: Uri?,
     fallbackColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    animate: Boolean = true
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -141,9 +146,9 @@ fun AuroraBackground(
         label = "color4"
     )
 
-    val transition = rememberInfiniteTransition(label = "aurora")
+    val transition = if (animate) rememberInfiniteTransition(label = "aurora") else null
 
-    val move1 = transition.animateFloat(
+    val move1 = transition?.animateFloat(
         initialValue = 0.2f,
         targetValue = 0.8f,
         animationSpec = infiniteRepeatable(
@@ -151,8 +156,8 @@ fun AuroraBackground(
             repeatMode = RepeatMode.Reverse
         ),
         label = "move1"
-    ).stepped(DRIFT_STEP)
-    val move2 = transition.animateFloat(
+    )?.stepped(DRIFT_STEP) ?: remember { mutableFloatStateOf(0.2f) }
+    val move2 = transition?.animateFloat(
         initialValue = 0.1f,
         targetValue = 0.9f,
         animationSpec = infiniteRepeatable(
@@ -160,8 +165,8 @@ fun AuroraBackground(
             repeatMode = RepeatMode.Reverse
         ),
         label = "move2"
-    ).stepped(DRIFT_STEP)
-    val move3 = transition.animateFloat(
+    )?.stepped(DRIFT_STEP) ?: remember { mutableFloatStateOf(0.1f) }
+    val move3 = transition?.animateFloat(
         initialValue = 0.3f,
         targetValue = 0.7f,
         animationSpec = infiniteRepeatable(
@@ -169,8 +174,8 @@ fun AuroraBackground(
             repeatMode = RepeatMode.Reverse
         ),
         label = "move3"
-    ).stepped(DRIFT_STEP)
-    val rotation = transition.animateFloat(
+    )?.stepped(DRIFT_STEP) ?: remember { mutableFloatStateOf(0.3f) }
+    val rotation = transition?.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
@@ -178,7 +183,7 @@ fun AuroraBackground(
             repeatMode = RepeatMode.Restart
         ),
         label = "rotation"
-    ).stepped(ROTATION_STEP)
+    )?.stepped(ROTATION_STEP) ?: remember { mutableFloatStateOf(0f) }
 
     // Built once: the layer block reruns on every step of the rotation, and rebuilding the blur
     // there allocated a new RenderEffect each time
@@ -186,7 +191,11 @@ fun AuroraBackground(
     val blur = remember(density) {
         if (blurSupported) with(density) {
             RenderEffect
-                .createBlurEffect(BLUR_RADIUS.toPx(), BLUR_RADIUS.toPx(), Shader.TileMode.MIRROR)
+                .createBlurEffect(
+                    (BLUR_RADIUS / AURORA_DOWNSCALE).toPx(),
+                    (BLUR_RADIUS / AURORA_DOWNSCALE).toPx(),
+                    Shader.TileMode.MIRROR
+                )
                 .asComposeRenderEffect()
         } else null
     }
@@ -194,16 +203,18 @@ fun AuroraBackground(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .clipToBounds()
             .background(fallbackColor)
     ) {
         Canvas(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxSize(1f / AURORA_DOWNSCALE)
+                .align(Alignment.Center)
                 .graphicsLayer {
                     renderEffect = blur
                     rotationZ = rotation.value
-                    scaleX = 1.4f
-                    scaleY = 1.4f
+                    scaleX = AURORA_DOWNSCALE * 1.4f
+                    scaleY = AURORA_DOWNSCALE * 1.4f
                 }
         ) {
             val width = size.width
