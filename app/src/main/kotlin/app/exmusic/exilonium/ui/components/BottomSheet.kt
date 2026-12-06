@@ -3,6 +3,7 @@ package app.exmusic.exilonium.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Indication
@@ -36,6 +37,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -57,6 +59,7 @@ fun BottomSheet(
     onDismiss: (() -> Unit)? = null,
     indication: Indication? = LocalIndication.current,
     backHandlerEnabled: Boolean = true,
+    preserveContentWhenCollapsed: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) = Box(
     modifier = modifier
@@ -98,7 +101,17 @@ fun BottomSheet(
             onCancel = { state.expandSoft() }
         )
     }
-    if (!state.dismissed && !state.collapsed) content()
+    if (!state.dismissed && (preserveContentWhenCollapsed || !state.collapsed)) {
+        Box(
+            modifier = Modifier.layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                layout(placeable.width, placeable.height) {
+                    if (!state.collapsed && !state.dismissed) placeable.placeRelative(0, 0)
+                }
+            },
+            content = content
+        )
+    }
 
     if (!state.expanded && (onDismiss == null || !state.dismissed)) {
         Box(
@@ -190,6 +203,7 @@ internal constructor(
         snapTo(expandedBound - progress * (expandedBound - collapsedBound))
     }
 
+    fun collapseInstant() = collapse(snap())
     fun collapseSoft() = collapse(tween(300))
     fun expandSoft() = expand(tween(300))
     fun dismissSoft() = dismiss(tween(300))

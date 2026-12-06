@@ -77,6 +77,7 @@ import app.exmusic.core.ui.utils.px
 import app.exmusic.core.ui.utils.roundedShape
 import app.exmusic.core.ui.utils.songBundle
 import app.exmusic.exilonium.Database
+import app.exmusic.exilonium.Dependencies
 import app.exmusic.exilonium.LocalPlayerServiceBinder
 import app.exmusic.exilonium.R
 import app.exmusic.exilonium.models.ui.toUiMedia
@@ -143,12 +144,14 @@ fun Player(
     }
     var shouldBePlaying by remember(binder) { mutableStateOf(binder?.player?.shouldBePlaying == true) }
 
-    var likedAt by remember(mediaItem) {
+    val activeMediaItem = mediaItem ?: Dependencies.initialQueueItem.takeIf { binder == null }
+
+    var likedAt by remember(activeMediaItem) {
         mutableStateOf(
             value = null,
             policy = object : SnapshotMutationPolicy<Long?> {
                 override fun equivalent(a: Long?, b: Long?): Boolean {
-                    mediaItem?.mediaId?.let {
+                    activeMediaItem?.mediaId?.let {
                         query {
                             Database.like(it, b)
                         }
@@ -159,8 +162,8 @@ fun Player(
         )
     }
 
-    LaunchedEffect(mediaItem) {
-        mediaItem?.mediaId?.let { mediaId ->
+    LaunchedEffect(activeMediaItem) {
+        activeMediaItem?.mediaId?.let { mediaId ->
             Database
                 .likedAt(mediaId)
                 .distinctUntilChanged()
@@ -189,7 +192,7 @@ fun Player(
     }
 
     val (position, duration) = binder?.player.positionAndDurationState()
-    val metadata = remember(mediaItem) { mediaItem?.mediaMetadata }
+    val metadata = remember(activeMediaItem) { activeMediaItem?.mediaMetadata }
     val extras = remember(metadata) { metadata?.extras?.songBundle }
 
     val horizontalBottomPaddingValues = windowInsets
@@ -198,7 +201,7 @@ fun Player(
 
     OnGlobalRoute { if (layoutState.expanded) layoutState.collapseSoft() }
 
-    if (mediaItem != null) BottomSheet(
+    if (activeMediaItem != null) BottomSheet(
         state = layoutState,
         modifier = modifier.fillMaxSize(),
         onDismiss = {
@@ -206,6 +209,7 @@ fun Player(
             layoutState.dismissSoft()
         },
         backHandlerEnabled = !menuState.isDisplayed,
+        preserveContentWhenCollapsed = true,
         collapsedContent = { innerModifier ->
             var scrubbing by remember { mutableStateOf(false) }
             var scrubPosition by remember { mutableLongStateOf(0L) }

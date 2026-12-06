@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -60,6 +61,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.cache.Cache
 import androidx.work.Configuration
 import app.exmusic.compose.persist.LocalPersistMap
 import app.exmusic.compose.persist.PersistMap
@@ -78,6 +81,7 @@ import app.exmusic.core.ui.utils.isAtLeastAndroid17
 import app.exmusic.core.ui.utils.songBundle
 import app.exmusic.exilonium.preferences.AppearancePreferences
 import app.exmusic.exilonium.preferences.DataPreferences
+import app.exmusic.exilonium.preferences.PlayerPreferences
 import app.exmusic.exilonium.service.PlayerService
 import app.exmusic.exilonium.service.ServiceNotifications
 import app.exmusic.exilonium.service.downloadState
@@ -140,7 +144,10 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -195,9 +202,7 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
             notifySelf = false
         )
         monet.updateMonetColors()
-        monet.invokeOnReady {
-            setContent()
-        }
+        setContent()
 
         intent?.let { handleIntent(it) }
         addOnNewIntentListener(::handleIntent)
@@ -269,6 +274,12 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                 collapsedBound = Dimensions.items.collapsedPlayerHeight + bottomDp,
                 expandedBound = maxHeight
             )
+
+            LaunchedEffect(Dependencies.initialQueueItem) {
+                if (Dependencies.initialQueueItem != null && playerBottomSheetState.dismissed) {
+                    playerBottomSheetState.collapseInstant()
+                }
+            }
 
             val playerAwareWindowInsets = remember(
                 bottomDp,
@@ -526,7 +537,7 @@ val LocalCredentialManager = staticCompositionLocalOf { Dependencies.credentialM
 
 class MainApplication : Application(), SingletonImageLoader.Factory, Configuration.Provider {
     override fun onCreate() {
-        StrictMode.setVmPolicy(
+        if (BuildConfig.DEBUG) StrictMode.setVmPolicy(
             VmPolicy.Builder()
                 .let {
                     if (isAtLeastAndroid12) it.detectUnsafeIntentLaunch()
@@ -545,15 +556,24 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
         MonetCompat.debugLog = BuildConfig.DEBUG
         super.onCreate()
 
+        coroutineScope.launch {
+            DatabaseDependency.instance
+            if (PlayerPreferences.persistentQueue) {
+                val queue = Database.queue()
+                val index = queue.indexOfFirst { it.position != null }.coerceAtLeast(0)
+                Dependencies.initialQueueItem = queue.getOrNull(index)?.mediaItem
+            }
+            delay(3_000L)
+            val period = DataPreferences.versionCheckPeriod
+            VersionCheckWorker.upsert(this@MainApplication, period.period)
+            if (period.period != null) VersionCheckWorker.checkNow(this@MainApplication)
+        }
+        Dependencies.prewarmCache()
         VisitorData.restore(DataPreferences.visitorData)
         VisitorData.onMinted = { DataPreferences.visitorData = it }
 
         MonetCompat.enablePaletteCompat()
         ServiceNotifications.createAll()
-
-        val period = DataPreferences.versionCheckPeriod
-        VersionCheckWorker.upsert(this, period.period)
-        if (period.period != null) VersionCheckWorker.checkNow(this)
     }
 
     @OptIn(ExperimentalCoilApi::class)
@@ -665,6 +685,23 @@ object Dependencies {
     fun warmUpYouTubeDl() {
         runCatching { module }.exceptionOrNull()?.printStackTrace()
     }
+
+    var initialQueueItem by mutableStateOf<MediaItem?>(null)
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    private var prewarmedCache: Deferred<Cache>? = null
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    fun prewarmCache() {
+        if (prewarmedCache == null) {
+            prewarmedCache = coroutineScope.async { PlayerService.createCache(application) }
+        }
+    }
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    fun takeOrCreateCacheDeferred(context: Context): Deferred<Cache> =
+        prewarmedCache?.also { prewarmedCache = null }
+            ?: coroutineScope.async { PlayerService.createCache(context) }
 
     val credentialManager by lazy { CredentialManager.create(application) }
 

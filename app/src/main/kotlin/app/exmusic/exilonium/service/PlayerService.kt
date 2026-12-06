@@ -143,6 +143,7 @@ import app.exmusic.providers.sponsorblock.models.Category
 import app.exmusic.providers.sponsorblock.requests.segments
 import io.ktor.client.plugins.ClientRequestException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -171,6 +172,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Proxy
 import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
@@ -227,6 +230,7 @@ private const val LOOP_ACTION = "app.exmusic.exilonium.LOOP"
 @OptIn(UnstableApi::class)
 class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListener.Callback {
     private lateinit var mediaSession: MediaSession
+    private lateinit var cacheDeferred: Deferred<Cache>
     private lateinit var cache: Cache
     private lateinit var player: ExoPlayer
 
@@ -349,7 +353,19 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             context = this
         )
 
-        cache = createCache(this)
+        val deferred = Dependencies.takeOrCreateCacheDeferred(this)
+        cacheDeferred = deferred
+        cache = Proxy.newProxyInstance(
+            Cache::class.java.classLoader,
+            arrayOf(Cache::class.java)
+        ) { _, method, args ->
+            val resolved = runBlocking { deferred.await() }
+            try {
+                method.invoke(resolved, *(args ?: emptyArray()))
+            } catch (e: InvocationTargetException) {
+                throw e.targetException
+            }
+        } as Cache
         player = ExoPlayer.Builder(this, createRendersFactory(), createMediaSourceFactory())
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -399,7 +415,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 if (mediaItem == null) return@combine
                 withContext(Dispatchers.Main) {
                     updatePlaybackState()
-                    updateNotification()
+                    if (isNotificationStarted) updateNotification()
                 }
             }.collect()
         }
@@ -407,6 +423,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         maybeResumePlaybackWhenDeviceConnected()
 
         if (PlayerPreferences.streamSource.useYouTubeDl) coroutineScope.launch {
+            delay(5_000L)
             Dependencies.warmUpYouTubeDl()
         }
 
@@ -472,7 +489,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (!player.shouldBePlaying || PlayerPreferences.stopWhenClosed) {
+        maybeSavePlayerQueue()
+        if (PlayerPreferences.stopWhenClosed) {
             broadcastPendingIntent<NotificationDismissReceiver>().send()
         }
         super.onTaskRemoved(rootIntent)
@@ -496,7 +514,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
             mediaSession.isActive = false
             mediaSession.release()
-            cache.release()
+            if (cacheDeferred.isCompleted) cache.release() else cacheDeferred.cancel()
 
             loudnessEnhancer?.release()
             preferenceUpdaterJob?.cancel()
@@ -720,7 +738,6 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         transaction {
             val queue = Database.queue()
             if (queue.isEmpty()) return@transaction
-            Database.clearQueue()
 
             val index = queue
                 .indexOfFirst { it.position != null }
@@ -747,12 +764,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                         queue[index].position ?: C.TIME_UNSET
                     )
                     player.prepare()
-
-                    isNotificationStarted = true
-                    startForegroundService(this@PlayerService, intent<PlayerService>())
-                    startForeground()
+                    Dependencies.initialQueueItem = null
                 }
             }
+            Database.clearQueue()
         }
     }
 
@@ -1148,13 +1163,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             startForeground()
             makeInvincible(false)
             openEqualizer()
-        } else {
-            if (!player.shouldBePlaying) {
-                isNotificationStarted = false
-                stopForeground(false)
-                makeInvincible(true)
-                closeEqualizer()
-            }
+        } else if (isNotificationStarted) {
+            if (!player.shouldBePlaying) closeEqualizer() else openEqualizer()
             updateNotification()
         }
     }

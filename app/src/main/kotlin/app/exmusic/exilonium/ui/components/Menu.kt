@@ -24,8 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.times
 import app.exmusic.exilonium.LocalPlayerAwareWindowInsets
@@ -85,7 +85,7 @@ fun BottomSheetMenu(
         Spacer(
             modifier = Modifier
                 .pressable(onRelease = state::hide)
-                .alpha(bottomSheetState.progress * 0.5f)
+                .graphicsLayer { alpha = bottomSheetState.progress * 0.5f }
                 .background(Color.Black)
                 .fillMaxSize()
         )
