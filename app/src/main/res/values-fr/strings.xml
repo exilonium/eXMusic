@@ -127,9 +127,6 @@
     <string name="synchronized_lyrics_not_available">Les paroles synchronisées ne sont pas disponibles pour ce titre</string>
     <string name="lyrics_not_available">Les paroles ne sont pas disponibles pour ce titre</string>
     <string name="invalid_synchronized_lyrics">Paroles synchronisées non valides. Récupérez ou modifiez les paroles et réessayez</string>
-    <string name="show_unsynchronized_lyrics">Afficher les paroles non synchronisées</string>
-    <string name="show_synchronized_lyrics">Afficher les paroles synchronisées</string>
-    <string name="provided_lyrics_by">Fourni par lrclib.net et kugou.com</string>
     <string name="edit_lyrics">Modifier les paroles</string>
     <string name="search_lyrics_online">Rechercher des paroles en ligne</string>
     <string name="refetch_lyrics">Récupérer les paroles à nouveau</string>
@@ -149,7 +146,6 @@
     <string name="size">Taille</string>
     <string name="cached">Caché</string>
     <string name="loudness">Intensité</string>
-    <string name="reload">Recharger</string>
     <string name="view_album">Voir l\'album</string>
     <string name="view_playlist">Voir la playlist</string>
     <string name="search_placeholder">Chercher…</string>
@@ -254,7 +250,7 @@
     <string name="ignoring_battery_optimizations">Restriction déjà levée</string>
     <string name="ignore_battery_optimizations_action">Désactiver les restrictions d’arrière-plan</string>
     <string name="invincible_service">Un service invincible</string>
-    <string name="invincible_service_description">Doit maintenir la lecture en cours 99,99 % du temps, au cas où la désactivation des optimisations de la batterie ne suffirait pas</string>
+    <string name="invincible_service_description" formatted="false">Doit maintenir la lecture en cours 99,99 % du temps, au cas où la désactivation des optimisations de la batterie ne suffirait pas</string>
     <string name="need_help">Besoin d\'aide ?</string>
     <string name="need_help_description">La plupart du temps, ce n\'est pas la faute du développeur si l\'application cesse de fonctionner correctement en arrière-plan (même après avoir activé le service invincible). Aussi, vérifiez si le fabricant de votre appareil supprime vos applications (cliquez pour rediriger)</string>
     <string name="service_lifetime_report_issue">Si vous pensez vraiment qu\'il y a quelque chose qui ne va pas avec l\'application elle-même, accédez à l\'onglet À propos</string>
@@ -339,7 +335,6 @@
     <string name="current_version">Vous utilisez actuellement la version v%1$s</string>
     <string name="error_github">Une erreur inconnue s\'est produite lors de la récupération des données depuis GitHub</string>
     <string name="new_version_available">Une nouvelle version est disponible !</string>
-    <string name="more_information">Plus d\'informations</string>
     <string name="up_to_date">Vous êtes actuellement à jour : aucune mise à jour disponible</string>
     <string name="dynamic_thumbnails">Vignettes dynamiques</string>
     <string name="max_dynamic_thumbnail_size">Taille maximale des vignettes dynamiques</string>

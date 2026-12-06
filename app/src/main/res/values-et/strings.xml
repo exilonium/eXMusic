@@ -127,9 +127,6 @@
     <string name="synchronized_lyrics_not_available">Sünkroniseeritud laulusõnad pole selle laulu jaoks saadaval</string>
     <string name="lyrics_not_available">Laulusõnad pole selle laulu jaoks saadaval</string>
     <string name="invalid_synchronized_lyrics">Vale sünkroniseeritud laulusõnad, uuenda või muuda laulusõnu ja proovi uuesti</string>
-    <string name="show_unsynchronized_lyrics">Kuva mitte-sünkroniseeritud laulusõnad</string>
-    <string name="show_synchronized_lyrics">Kuva sünkroniseeritud laulusõnad</string>
-    <string name="provided_lyrics_by">Laulusõnad on saadud lrclib.net ja kugou.com</string>
     <string name="edit_lyrics">Muuda laulusõnu</string>
     <string name="search_lyrics_online">Otsi laulusõnu internetis</string>
     <string name="refetch_lyrics">Uuenda laulusõnu</string>
@@ -334,7 +331,6 @@
     <string name="current_version">Sa kasutad versiooni v%1$s</string>
     <string name="error_github">Tekkis tundmatu viga, kui andmeid GitHub\'ist saadakse</string>
     <string name="new_version_available">Uus versioon on saadaval</string>
-    <string name="more_information">Rohkem teavet</string>
     <string name="up_to_date">Sa oled hetkel värskendatud: uuendusi pole saadaval</string>
     <string name="dynamic_thumbnails">Dünaamilised pisipildid</string>
     <string name="max_dynamic_thumbnail_size">Maksimaalne dünaamilise pisipildi suurus</string>

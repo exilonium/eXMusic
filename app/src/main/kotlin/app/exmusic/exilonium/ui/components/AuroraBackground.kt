@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.palette.graphics.Palette
@@ -79,6 +80,7 @@ fun AuroraBackground(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     var palette by remember { mutableStateOf<Palette?>(null) }
 
     LaunchedEffect(artworkUri) {
@@ -94,7 +96,7 @@ fun AuroraBackground(
             .build()
 
         val image = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image
-        val bitmap = image?.asDrawable(context.resources)?.toBitmap()
+        val bitmap = image?.asDrawable(resources)?.toBitmap()
 
         if (bitmap != null) palette = Palette
             .from(bitmap)

@@ -122,9 +122,6 @@
     <string name="synchronized_lyrics_not_available">Lirik yang disinkronkan tidak tersedia untuk lagu ini</string>
     <string name="lyrics_not_available">Lirik tidak tersedia untuk lagu ini</string>
     <string name="invalid_synchronized_lyrics">Lirik yang disinkronkan tidak valid, ambil kembali atau edit lirik dan coba lagi</string>
-    <string name="show_unsynchronized_lyrics">Menampilkan lirik yang tidak disinkronkan</string>
-    <string name="show_synchronized_lyrics">Menampilkan lirik yang disinkronkan</string>
-    <string name="provided_lyrics_by">Disediakan oleh lrclib.net &amp; kugou.com</string>
     <string name="edit_lyrics">Edit lirik</string>
     <string name="search_lyrics_online">Cari lirik secara online</string>
     <string name="refetch_lyrics">Mengambil lirik lagi</string>
@@ -308,7 +305,6 @@
     <string name="current_version">Anda saat ini menggunakan versi v%1$s</string>
     <string name="error_github">Kesalahan tidak diketahui terjadi saat mengambil data dari GitHub</string>
     <string name="new_version_available">Versi baru tersedia</string>
-    <string name="more_information">Informasi lebih lanjut</string>
     <string name="up_to_date">Anda saat ini sudah terbaru: tidak ada pembaruan tersedia</string>
     <string name="dynamic_thumbnails">Thumbnail dinamis</string>
     <string name="max_dynamic_thumbnail_size">Ukuran maksimal thumbnail dinamis</string>

@@ -127,9 +127,6 @@
     <string name="synchronized_lyrics_not_available">इस गीत के लिए समकालिक गीतिकाव्य उपलब्ध नहीं हैं</string>
     <string name="lyrics_not_available">इस गाने के गीतिकाव्य उपलब्ध नहीं हैं</string>
     <string name="invalid_synchronized_lyrics">अमान्य सिंक्रनाइज़ किए गए गीतिकाव्य, गीतिकाव्य को पुनः प्राप्त करें या संपादित करें और पुनः प्रयास करें</string>
-    <string name="show_unsynchronized_lyrics">असंगत गीतिकाव्य दिखाएं</string>
-    <string name="show_synchronized_lyrics">समकालिक गीतिकाव्य दिखाएं</string>
-    <string name="provided_lyrics_by">lrclib.net और kugou.com द्वारा प्रदान किया गया हैं</string>
     <string name="edit_lyrics">गीतिकाव्य संपादित करें</string>
     <string name="search_lyrics_online">गीत गीतिकाव्य खोजें</string>
     <string name="refetch_lyrics">गीतिकाव्य फिर से लाएँ</string>
@@ -149,7 +146,6 @@
     <string name="size">माप</string>
     <string name="cached">कैश्ड</string>
     <string name="loudness">आवाज़ की उंचाई</string>
-    <string name="reload">पुनः लोड करें</string>
     <string name="view_album">एल्बम देखें</string>
     <string name="view_playlist">प्लेलिस्ट देखें</string>
     <string name="search_placeholder">नाम डालें…</string>
@@ -341,7 +337,6 @@
     <string name="current_version">आप वर्तमान में संस्करण v%1$s चला रहे हैं</string>
     <string name="error_github">GitHub से डेटा प्राप्त करते समय एक अज्ञात दोष हुआ है</string>
     <string name="new_version_available">एक नया संस्करण उपलब्ध है</string>
-    <string name="more_information">अधिक जानकारी</string>
     <string name="up_to_date">आप वर्तमान में अद्यतित हैं: कोई अद्यतन उपलब्ध नहीं है</string>
     <string name="dynamic_thumbnails">गतिशील थंबनेल</string>
     <string name="max_dynamic_thumbnail_size">अधिकतम गतिशील थंबनेल आकार</string>

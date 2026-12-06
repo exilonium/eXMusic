@@ -122,6 +122,7 @@ fun SearchScreen(
                 primaryContent = {
                     Header(
                         titleContent = {
+                            @Suppress("DEPRECATION")
                             BasicTextField(
                                 value = textFieldValue,
                                 onValueChange = onTextFieldValueChanged,

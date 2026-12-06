@@ -127,9 +127,6 @@
     <string name="synchronized_lyrics_not_available">Les lletres sincronitzades no estan disponibles per a aquesta cançó</string>
     <string name="lyrics_not_available">Les lletres no estan disponibles per a aquesta cançó</string>
     <string name="invalid_synchronized_lyrics">Lletres sincronitzades invàlides, torneu a cercar o editeu les lletres i torneu-ho a provar</string>
-    <string name="show_unsynchronized_lyrics">Mostrar lletres no sincronitzades</string>
-    <string name="show_synchronized_lyrics">Mostrar lletres sincronitzades</string>
-    <string name="provided_lyrics_by">Proporcionat per lrclib.net i kugou.com</string>
     <string name="edit_lyrics">Editar lletres</string>
     <string name="search_lyrics_online">Cercar lletres a internet</string>
     <string name="refetch_lyrics">Tornar a cercar lletres</string>
@@ -149,7 +146,6 @@
     <string name="size">Mida</string>
     <string name="cached">A la memòria cau</string>
     <string name="loudness">Volum</string>
-    <string name="reload">Recarregar</string>
     <string name="view_album">Veure àlbum</string>
     <string name="view_playlist">Veure llista de reproducció</string>
     <string name="search_placeholder">Cerca…</string>
@@ -252,7 +248,7 @@
     <string name="ignoring_battery_optimizations">Restricció ja aixecada</string>
     <string name="ignore_battery_optimizations_action">Desactivar restriccions en segon pla</string>
     <string name="invincible_service">Servei invencible</string>
-    <string name="invincible_service_description">Hauria de mantenir la reproducció funcionant el 99,99% del temps, en cas que desactivar les optimitzacions de bateria no sigui suficient</string>
+    <string name="invincible_service_description" formatted="false">Hauria de mantenir la reproducció funcionant el 99,99% del temps, en cas que desactivar les optimitzacions de bateria no sigui suficient</string>
     <string name="need_help">Necessiteu ajuda?</string>
     <string name="need_help_description">La majoria de vegades, no és culpa del desenvolupador (fins i tot després d\'activar el servei invencible) que l\'aplicació deixi de funcionar correctament en segon pla.\nComproveu si el fabricant del vostre dispositiu mata les vostres aplicacions (feu clic per redirigir)</string>
     <string name="service_lifetime_report_issue">Si realment creieu que hi ha alguna cosa malament amb l\'aplicació en si, aneu a la pestanya Quant a</string>
@@ -337,7 +333,6 @@
     <string name="current_version">Actualment esteu executant la versió v%1$s</string>
     <string name="error_github">S\'ha produït un error desconegut en obtenir dades de GitHub</string>
     <string name="new_version_available">Hi ha una nova versió disponible</string>
-    <string name="more_information">Més informació</string>
     <string name="up_to_date">Esteu actualitzats: no hi ha actualitzacions disponibles</string>
     <string name="dynamic_thumbnails">Miniatures dinàmiques</string>
     <string name="max_dynamic_thumbnail_size">Mida màxima de miniatura dinàmica</string>

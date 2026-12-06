@@ -126,9 +126,6 @@
     <string name="synchronized_lyrics_not_available">この曲には同期した歌詞がありません</string>
     <string name="lyrics_not_available">この曲の歌詞はありません</string>
     <string name="invalid_synchronized_lyrics">同期した歌詞が無効です\n歌詞を再読み込みまたは編集してください</string>
-    <string name="show_unsynchronized_lyrics">同期されていない歌詞を表示する</string>
-    <string name="show_synchronized_lyrics">同期した歌詞を表示する</string>
-    <string name="provided_lyrics_by">lrclib.net &amp; kugou.comによって提供されました</string>
     <string name="edit_lyrics">歌詞を編集する</string>
     <string name="search_lyrics_online">Webで歌詞を検索する</string>
     <string name="refetch_lyrics">歌詞を読み込みなおす</string>
@@ -318,7 +315,6 @@
     <string name="current_version">バージョン v%1$s を実行しています</string>
     <string name="error_github">GitHubからのデータ取得中に不明なエラーが発生しました</string>
     <string name="new_version_available">新しいバージョンが使用可能です</string>
-    <string name="more_information">詳細情報</string>
     <string name="up_to_date">実行しているバージョンが最新です</string>
     <string name="dynamic_thumbnails">ダイナミックサムネイル</string>
     <string name="max_dynamic_thumbnail_size">ダイナミックサムネイルの最大サイズ</string>

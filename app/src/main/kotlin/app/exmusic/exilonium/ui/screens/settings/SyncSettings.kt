@@ -122,7 +122,7 @@ fun SyncSettings(
                                 username = it.id
                                 password = it.password
                             }
-                        }.getOrNull()
+                        }.let { }
                         backgroundLoading = false
                     }
 
@@ -233,7 +233,7 @@ fun SyncSettings(
                                             username = username,
                                             password = password
                                         )
-                                    }
+                                    }.let { }
 
                                     linkingPiped = false
                                 }

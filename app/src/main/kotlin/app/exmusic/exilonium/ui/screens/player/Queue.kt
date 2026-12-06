@@ -194,7 +194,7 @@ fun Queue(
                     }
                 }.also { it.exceptionOrNull()?.printStackTrace() }.getOrNull()
             }
-        }
+        }.let { }
     }
 
     LaunchedEffect(mediaItemIndex) {

@@ -338,7 +338,7 @@ fun HideSongDialog(
                 runCatching {
                     if (!song.isLocal) binder?.cache?.removeResource(song.id)
                     Database.delete(song)
-                }
+                }.let { }
             }
         },
         modifier = modifier

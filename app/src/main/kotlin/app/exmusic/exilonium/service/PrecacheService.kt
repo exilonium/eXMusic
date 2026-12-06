@@ -124,7 +124,7 @@ class PrecacheService : DownloadService(
                     /* clazz           = */ PrecacheService::class.java,
                     /* foreground      = */ false
                 )
-            }
+            }.let { }
         }
     }
 
@@ -295,7 +295,7 @@ class PrecacheService : DownloadService(
 
         runCatching {
             if (bound) unbindService(serviceConnection)
-        }
+        }.let { }
 
         unregisterReceiver(notificationActionReceiver)
         mutableDownloadState.update { false }

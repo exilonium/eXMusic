@@ -149,9 +149,6 @@
     <string name="synchronized_lyrics_not_available">I testi sincronizzati non sono disponibili per questo brano</string>
     <string name="lyrics_not_available">I testi non sono disponibili per questo brano</string>
     <string name="invalid_synchronized_lyrics">Testi sincronizzati non validi, recupera nuovamente o modifica i testi e riprova</string>
-    <string name="show_unsynchronized_lyrics">Mostra testi non sincronizzati</string>
-    <string name="show_synchronized_lyrics">Mostra testi sincronizzati</string>
-    <string name="provided_lyrics_by">Fornito da lrclib.net &amp; kugou.com</string>
     <string name="edit_lyrics">Modifica testi</string>
     <string name="search_lyrics_online">Cerca testi online</string>
     <string name="refetch_lyrics">Recupera nuovamente i testi</string>
@@ -173,7 +170,6 @@
     <string name="size">Dimensione</string>
     <string name="cached">In cache</string>
     <string name="loudness">Volume</string>
-    <string name="reload">Ricarica</string>
 
     <string name="view_album">Visualizza album</string>
     <string name="view_playlist">Visualizza playlist</string>
@@ -292,7 +288,7 @@
     <string name="ignoring_battery_optimizations">Restrizione già rimossa</string>
     <string name="ignore_battery_optimizations_action">Disattiva restrizioni in background</string>
     <string name="invincible_service">Servizio invincibile</string>
-    <string name="invincible_service_description">Dovrebbe mantenere la riproduzione attiva nel 99,99% dei casi, nel caso in cui la disattivazione delle ottimizzazioni della batteria non sia sufficiente</string>
+    <string name="invincible_service_description" formatted="false">Dovrebbe mantenere la riproduzione attiva nel 99,99% dei casi, nel caso in cui la disattivazione delle ottimizzazioni della batteria non sia sufficiente</string>
 
     <string name="need_help">Hai bisogno di aiuto?</string>
     <string name="need_help_description">Nella maggior parte dei casi, non è colpa dello sviluppatore (anche dopo aver attivato il servizio invincibile) se l\'app smette di funzionare correttamente in background.\nVerifica se il produttore del tuo dispositivo chiude le tue app (clicca per reindirizzare)</string>
@@ -391,7 +387,6 @@
     <string name="current_version">Stai attualmente usando la versione v%1$s</string>
     <string name="error_github">Si è verificato un errore sconosciuto durante il recupero dei dati da GitHub</string>
     <string name="new_version_available">È disponibile una nuova versione</string>
-    <string name="more_information">Maggiori informazioni</string>
     <string name="up_to_date">Sei aggiornato: nessun aggiornamento disponibile</string>
 
     <string name="dynamic_thumbnails">Miniature dinamiche</string>

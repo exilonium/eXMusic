@@ -127,9 +127,6 @@
     <string name="synchronized_lyrics_not_available">Letras sincronizadas não estão disponíveis para esta música</string>
     <string name="lyrics_not_available">Letras não estão disponíveis para esta música</string>
     <string name="invalid_synchronized_lyrics">Letras sincronizadas inválidas, recarregue ou edite a letra e tente novamente</string>
-    <string name="show_unsynchronized_lyrics">Mostrar letra dessincronizada</string>
-    <string name="show_synchronized_lyrics">Mostrar letra sincronizada</string>
-    <string name="provided_lyrics_by">Provido por lrclib.net &amp; kugou.com</string>
     <string name="edit_lyrics">Editar letra</string>
     <string name="search_lyrics_online">Buscar letra online</string>
     <string name="refetch_lyrics">Baixar letra novamente</string>
@@ -149,7 +146,6 @@
     <string name="size">Tamanho</string>
     <string name="cached">Baixado</string>
     <string name="loudness">Volume</string>
-    <string name="reload">Recarregar</string>
     <string name="view_album">Visualizar álbum</string>
     <string name="view_playlist">Visualizar playlist</string>
     <string name="search_placeholder">Insira um nome</string>
@@ -252,7 +248,7 @@
     <string name="ignoring_battery_optimizations">Restrição já ativa</string>
     <string name="ignore_battery_optimizations_action">Desabilitar restrições de segundo plano</string>
     <string name="invincible_service">Aplicativo invencível</string>
-    <string name="invincible_service_description">Deve manter a reprodução 99,99% do tempo, caso desligar as otimizações da bateria não seja suficiente</string>
+    <string name="invincible_service_description" formatted="false">Deve manter a reprodução 99,99% do tempo, caso desligar as otimizações da bateria não seja suficiente</string>
     <string name="need_help">Precisa de ajuda?</string>
     <string name="need_help_description">Na maioria das vezes, não é culpa do desenvolvedor (mesmo depois de ativar o serviço invencível) que o aplicativo pare de funcionar corretamente em segundo plano.\nVerifique se o fabricante do seu dispositivo pode fechar seus aplicativos (clique para ser redirecionado)</string>
     <string name="service_lifetime_report_issue">Se você realmente acha que há algo errado com o aplicativo em si, vá para a aba Sobre</string>
@@ -337,7 +333,6 @@
     <string name="current_version">Você está executando a versão v%1$s</string>
     <string name="error_github">Ocorreu um erro desconhecido ao buscar dados do GitHub</string>
     <string name="new_version_available">Uma nova versão está disponível</string>
-    <string name="more_information">Mais informações</string>
     <string name="up_to_date">Você está atualizado: nenhuma atualização disponível</string>
     <string name="dynamic_thumbnails">Capas dinâmicas</string>
     <string name="max_dynamic_thumbnail_size">Tamanho máximo da capa dinâmica</string>

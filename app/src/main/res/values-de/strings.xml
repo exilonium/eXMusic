@@ -127,9 +127,6 @@
     <string name="synchronized_lyrics_not_available">Für dieses Lied sind keine synchronisierten Liedtexte verfügbar</string>
     <string name="lyrics_not_available">Für dieses Lied ist kein Text verfügbar</string>
     <string name="invalid_synchronized_lyrics">Ungültiger synchronisierter Liedtext, rufen Sie den Text erneut ab oder bearbeiten Sie ihn und versuchen Sie es erneut</string>
-    <string name="show_unsynchronized_lyrics">Unsynchronisierten Liedtext anzeigen</string>
-    <string name="show_synchronized_lyrics">Synchronisierte Liedtexte anzeigen</string>
-    <string name="provided_lyrics_by">Zur Verfügung gestellt von lrclib.net &amp; kugou.com</string>
     <string name="edit_lyrics">Liedtext bearbeiten</string>
     <string name="search_lyrics_online">Liedtexte online suchen</string>
     <string name="refetch_lyrics">Liedext erneut laden</string>
@@ -149,7 +146,6 @@
     <string name="size">Größe</string>
     <string name="cached">Im Cache</string>
     <string name="loudness">Lautstärke</string>
-    <string name="reload">Neu laden</string>
     <string name="view_album">Album ansehen</string>
     <string name="view_playlist">Wiedergabeliste ansehen</string>
     <string name="search_placeholder">Suchen…</string>
@@ -252,7 +248,7 @@
     <string name="ignoring_battery_optimizations">Beschränkung bereits aufgehoben</string>
     <string name="ignore_battery_optimizations_action">Hintergrundbeschränkungen deaktivieren</string>
     <string name="invincible_service">Nicht-beendbarer Dienst</string>
-    <string name="invincible_service_description">Sollte die Wiedergabe in 99,99% der Fälle aufrechterhalten, falls das Ausschalten der Batterieoptimierungen nicht ausreicht</string>
+    <string name="invincible_service_description" formatted="false">Sollte die Wiedergabe in 99,99% der Fälle aufrechterhalten, falls das Ausschalten der Batterieoptimierungen nicht ausreicht</string>
     <string name="need_help">Brauchen Sie Hilfe?</string>
     <string name="need_help_description">In den meisten Fällen ist es nicht die Schuld des Entwicklers (selbst nach dem Einschalten des nicht-beendbaren Dienstes), dass die App im Hintergrund nicht mehr richtig funktioniert. Prüfen Sie, ob Ihr Gerätehersteller Ihre Apps beendet (zum Weiterleiten klicken)</string>
     <string name="service_lifetime_report_issue">Wenn Sie wirklich glauben, dass etwas mit der App selbst nicht stimmt, gehen Sie auf die Registerkarte Info</string>
@@ -337,7 +333,6 @@
     <string name="current_version">Sie verwenden derzeit die Version v%1$s</string>
     <string name="error_github">Beim Abrufen von Daten von GitHub ist ein unbekannter Fehler aufgetreten</string>
     <string name="new_version_available">Eine neue Version ist verfügbar</string>
-    <string name="more_information">Weitere Informationen</string>
     <string name="up_to_date">Sie sind derzeit auf dem neuesten Stand: keine Updates verfügbar</string>
     <string name="dynamic_thumbnails">Dynamische Vorschaubilder</string>
     <string name="max_dynamic_thumbnail_size">Maximale dynamische Vorschaubildgröße</string>

@@ -558,7 +558,7 @@ fun MediaItemMenu(
                         binder?.startSleepTimer(
                             binder.player.duration - binder.player.contentPosition
                         )
-                    }
+                    }.let { }
                     isShowingSleepTimerDialog = false
                 }
 

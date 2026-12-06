@@ -634,7 +634,7 @@ fun Lyrics(
                             synced = lyrics?.synced
                         )
                     )
-                }
+                }.let { }
             }
         }
     )
@@ -694,7 +694,7 @@ fun Lyrics(
                             )
                         )
                     }
-                }
+                }.let { }
             }
         )
     }
@@ -1131,7 +1131,7 @@ fun Lyrics(
                                                             synced = lyrics?.synced
                                                         )
                                                     )
-                                                }
+                                                }.let { }
                                             }
                                         }
                                     )

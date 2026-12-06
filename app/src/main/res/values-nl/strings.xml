@@ -127,9 +127,6 @@
     <string name="synchronized_lyrics_not_available">Gesynchroniseerde songtekst niet beschikbaar</string>
     <string name="lyrics_not_available">Songtekst niet beschikbaar</string>
     <string name="invalid_synchronized_lyrics">Ongeldige gesynchroniseerde songtekst, laad opnieuw in of bewerk de songtekst en probeer het opnieuw</string>
-    <string name="show_unsynchronized_lyrics">Laat niet-gesynchroniseerde songtekst zien</string>
-    <string name="show_synchronized_lyrics">Laat gesynchroniseerde songtekst zien</string>
-    <string name="provided_lyrics_by">Verstrekt door lrclib.net &amp; kugou.com</string>
     <string name="edit_lyrics">Bewerk songtekst</string>
     <string name="search_lyrics_online">Zoek online naar songtekst</string>
     <string name="refetch_lyrics">Laad songtekst opnieuw in</string>
@@ -149,7 +146,6 @@
     <string name="size">Grootte</string>
     <string name="cached">Gecachet</string>
     <string name="loudness">Luidheid</string>
-    <string name="reload">Herlaad</string>
     <string name="view_album">Toon album</string>
     <string name="view_playlist">Toon afspeellijst</string>
     <string name="search_placeholder">Zoek…</string>
@@ -341,7 +337,6 @@
     <string name="current_version">Je gebruikt momenteel versie v%1$s</string>
     <string name="error_github">Een onbekende fout heeft zich voorgedaan tijdens het verkrijgen van data bij GitHub</string>
     <string name="new_version_available">Er is een nieuwe versie beschikbaar</string>
-    <string name="more_information">Meer informatie</string>
     <string name="up_to_date">Je bent up-to-date: er is geen update beschikbaar</string>
     <string name="dynamic_thumbnails">Dynamische miniaturen</string>
     <string name="max_dynamic_thumbnail_size">Maximale dynamische miniatuurgrootte</string>

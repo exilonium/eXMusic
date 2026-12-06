@@ -520,7 +520,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             preferenceUpdaterJob?.cancel()
 
             coroutineScope.cancel()
-        }
+        }.let { }
 
         super.onDestroy()
     }
@@ -549,7 +549,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             query {
                 runCatching {
                     Database.incrementTotalPlayTimeMs(mediaItem.mediaId, totalPlayTimeMs)
-                }
+                }.let { }
             }
         }
 
@@ -563,7 +563,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                             playTime = totalPlayTimeMs
                         )
                     )
-                }
+                }.let { }
             }
         }
 
@@ -728,7 +728,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                         )
                     }
                 )
-            }
+            }.let { }
         }
     }
 
@@ -765,7 +765,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                     )
                     player.prepare()
                     Dependencies.initialQueueItem = null
-                }
+                }.let { }
             }
             Database.clearQueue()
         }
@@ -820,7 +820,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                         }
                     }
                 }
-            }
+            }.let { }
         }
     }
 
@@ -964,7 +964,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             runCatching {
                 bassBoost?.enabled = false
                 bassBoost?.release()
-            }
+            }.let { }
             bassBoost = null
             maybeNormalizeVolume()
             return
@@ -985,7 +985,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 reverb?.enabled = false
                 player.clearAuxEffectInfo()
                 reverb?.release()
-            }
+            }.let { }
             reverb = null
             return
         }
@@ -995,7 +995,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             reverb?.preset = PlayerPreferences.reverb.preset
             reverb?.enabled = true
             reverb?.id?.let { player.setAuxEffectInfo(AuxEffectInfo(it, 1f)) }
-        }
+        }.let { }
     }
 
     private fun maybeShowSongCoverInLockScreen() = handler.post {
@@ -1446,7 +1446,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                     songId = mediaItem.mediaId,
                     likedAt = if (isLikedState.value) null else System.currentTimeMillis()
                 )
-            }
+            }.let { }
         }
     }.let { }
 
@@ -1739,7 +1739,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                                     lastModified = stream.lastModified
                                 )
                             )
-                        }
+                        }.let { }
                     }
 
                     val meta = StreamMeta(

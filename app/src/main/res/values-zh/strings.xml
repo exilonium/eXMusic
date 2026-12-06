@@ -127,9 +127,6 @@
     <string name="synchronized_lyrics_not_available">此歌曲无可用的同步歌词</string>
     <string name="lyrics_not_available">此歌曲无可用的歌词</string>
     <string name="invalid_synchronized_lyrics">同步歌词无效，请重新获取或编辑歌词后再试</string>
-    <string name="show_unsynchronized_lyrics">显示非同步歌词</string>
-    <string name="show_synchronized_lyrics">显示同步歌词</string>
-    <string name="provided_lyrics_by">由 lrclib.net &amp; kugou.com 提供</string>
     <string name="edit_lyrics">编辑歌词</string>
     <string name="search_lyrics_online">在线搜索歌词</string>
     <string name="refetch_lyrics">重新获取歌词</string>
@@ -149,7 +146,6 @@
     <string name="size">大小</string>
     <string name="cached">已缓存</string>
     <string name="loudness">响度</string>
-    <string name="reload">重载</string>
     <string name="view_album">查看专辑</string>
     <string name="view_playlist">查看播放列表</string>
     <string name="search_placeholder">输入名称</string>
@@ -341,7 +337,6 @@
     <string name="current_version">当前运行版本为 v%1$s</string>
     <string name="error_github">从 GitHub 获取数据时发生未知错误</string>
     <string name="new_version_available">有新版本可用</string>
-    <string name="more_information">更多信息</string>
     <string name="up_to_date">当前已是最新版本，无需更新</string>
     <string name="dynamic_thumbnails">动态缩略图</string>
     <string name="max_dynamic_thumbnail_size">最大动态缩略图大小</string>

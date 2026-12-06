@@ -127,9 +127,6 @@
     <string name="synchronized_lyrics_not_available">Las letras sincronizadas no están disponibles para esta canción</string>
     <string name="lyrics_not_available">Las letras no están disponibles para esta canción</string>
     <string name="invalid_synchronized_lyrics">Letras sincronizadas inválidas, vuelve a buscar o edita las letras e intenta de nuevo</string>
-    <string name="show_unsynchronized_lyrics">Mostrar letras no sincronizadas</string>
-    <string name="show_synchronized_lyrics">Mostrar letras sincronizadas</string>
-    <string name="provided_lyrics_by">Proporcionado por lrclib.net y kugou.com</string>
     <string name="edit_lyrics">Editar letras</string>
     <string name="search_lyrics_online">Buscar letras en línea</string>
     <string name="refetch_lyrics">Volver a buscar letras</string>
@@ -149,7 +146,6 @@
     <string name="size">Tamaño</string>
     <string name="cached">En caché</string>
     <string name="loudness">Volumen</string>
-    <string name="reload">Recargar</string>
     <string name="view_album">Ver álbum</string>
     <string name="view_playlist">Ver lista de reproducción</string>
     <string name="search_placeholder">Introduce un nombre</string>
@@ -252,7 +248,7 @@
     <string name="ignoring_battery_optimizations">Restricción ya levantada</string>
     <string name="ignore_battery_optimizations_action">Desactivar restricciones en segundo plano</string>
     <string name="invincible_service">Servicio invencible</string>
-    <string name="invincible_service_description">Debería mantener la reproducción en funcionamiento el 99,99% del tiempo, en caso de que desactivar las optimizaciones de batería no sea suficiente</string>
+    <string name="invincible_service_description" formatted="false">Debería mantener la reproducción en funcionamiento el 99,99% del tiempo, en caso de que desactivar las optimizaciones de batería no sea suficiente</string>
     <string name="need_help">¿Necesitas ayuda?</string>
     <string name="need_help_description">La mayoría de las veces, no es culpa del desarrollador (incluso después de activar el servicio invencible) que la aplicación deje de funcionar correctamente en segundo plano.\nComprueba si el fabricante de tu dispositivo mata tus aplicaciones (haz clic para redirigir)</string>
     <string name="service_lifetime_report_issue">Si realmente crees que hay algo mal con la aplicación en sí, ve a la pestaña Acerca de</string>
@@ -337,7 +333,6 @@
     <string name="current_version">Actualmente estás ejecutando la versión v%1$s</string>
     <string name="error_github">Ocurrió un error desconocido al obtener datos de GitHub</string>
     <string name="new_version_available">Hay una nueva versión disponible</string>
-    <string name="more_information">Más información</string>
     <string name="up_to_date">Estás actualizado: no hay actualizaciones disponibles</string>
     <string name="dynamic_thumbnails">Miniaturas dinámicas</string>
     <string name="max_dynamic_thumbnail_size">Tamaño máximo de miniatura dinámica</string>

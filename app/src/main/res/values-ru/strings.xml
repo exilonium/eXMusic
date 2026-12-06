@@ -127,9 +127,6 @@
     <string name="synchronized_lyrics_not_available">Синхронизированные тексты для этой песни недоступны</string>
     <string name="lyrics_not_available">Тексты для этой песни недоступны</string>
     <string name="invalid_synchronized_lyrics">Неверные синхронизированные тексты, повторите получение или измените текст и попробуйте снова</string>
-    <string name="show_unsynchronized_lyrics">Показать несинхронизированные тексты</string>
-    <string name="show_synchronized_lyrics">Показать синхронизированные тексты</string>
-    <string name="provided_lyrics_by">Тексты предоставлены lrclib.net и kugou.com</string>
     <string name="edit_lyrics">Редактировать тексты</string>
     <string name="search_lyrics_online">Искать тексты онлайн</string>
     <string name="refetch_lyrics">Повторно получить тексты</string>
@@ -243,7 +240,7 @@
     <string name="auto_sync_playlists">Автосинхронизация плейлистов</string>
     <string name="auto_sync_playlists_description">Автоматически синхронизирует сохраненные плейлисты с YouTube при их открытии</string>
     <string name="top_list_length">Длина топ-листа</string>
-    <string name="top_list_length_description">Ограничивает длину плейлиста "Мой топ %1$s"</string>
+    <string name="top_list_length_description">Ограничивает длину плейлиста "Мой топ x"</string>
     <string name="service_lifetime">Время работы сервиса</string>
     <string name="service_lifetime_warning">Если применены оптимизации батареи, уведомление о воспроизведении может внезапно исчезнуть, когда музыка на паузе.</string>
     <string name="service_lifetime_warning_android_12">Начиная с Android 12, для работы опции "Невозможно остановить" требуется отключить оптимизацию батареи.</string>
@@ -334,7 +331,6 @@
     <string name="current_version">Вы используете версию v%1$s</string>
     <string name="error_github">Произошла ошибка при получении данных с GitHub</string>
     <string name="new_version_available">Доступна новая версия</string>
-    <string name="more_information">Подробнее</string>
     <string name="up_to_date">Вы используете актуальную версию: обновлений нет</string>
     <string name="dynamic_thumbnails">Динамические миниатюры</string>
     <string name="max_dynamic_thumbnail_size">Максимальный размер динамической миниатюры</string>
