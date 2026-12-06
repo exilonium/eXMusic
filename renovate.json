@@ -4,5 +4,8 @@
         "config:recommended"
     ],
     "automerge": true,
-    "automergeType": "branch"
+    "automergeType": "branch",
+    "ignorePaths": [
+        ".forgejo/**"
+    ]
 }
