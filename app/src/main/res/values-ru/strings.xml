@@ -313,10 +313,6 @@
     <string name="reset_blacklist">Сбросить черный список</string>
     <string name="blacklist_empty">Черный список пуст</string>
     <string name="pre_cache">Предварительное кэширование</string>
-    <string name="swipe_to_hide_song">Проведите, чтобы скрыть песню</string>
-    <string name="swipe_to_hide_song_description">Когда вы проводите по песне влево, она удаляется из базы данных и кэша</string>
-    <string name="swipe_to_hide_song_confirm">Подтвердить скрытие песни</string>
-    <string name="swipe_to_hide_song_confirm_description">Когда вы проводите для скрытия, вам сначала нужно подтвердить</string>
     <string name="hide_explicit">Скрыть откровенные песни</string>
     <string name="hide_explicit_description">Скрывает все откровенные песни по всему приложению. Плеер также будет пропускать такие песни при их обнаружении, если эта настройка включена.</string>
     <string name="version">Версия</string>

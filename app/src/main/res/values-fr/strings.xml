@@ -317,10 +317,6 @@
     <string name="reset_blacklist">Réinitialiser la liste noire</string>
     <string name="blacklist_empty">Liste noire vide</string>
     <string name="pre_cache">Pré-cache</string>
-    <string name="swipe_to_hide_song">Glisser pour masquer le titre</string>
-    <string name="swipe_to_hide_song_description">Lorsque vous faites glisser un titre vers la gauche, il est supprimé de la base de données et du cache</string>
-    <string name="swipe_to_hide_song_confirm">Confirmer le balayage pour masquer le titre</string>
-    <string name="swipe_to_hide_song_confirm_description">Lorsque vous faites glisser pour masquer, vous devez d\'abord confirmer</string>
     <string name="hide_explicit">Masquer les titres explicites</string>
     <string name="hide_explicit_description">Masque tous les titres explicites dans toute l\'application. Le lecteur ignorera également les titres explicites lorsqu\'il en rencontrera un et que ce paramètre est activé.</string>
     <string name="version">Version</string>

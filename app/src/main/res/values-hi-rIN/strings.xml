@@ -319,10 +319,6 @@
     <string name="reset_blacklist">ब्लैकलिस्ट रीसेट करें</string>
     <string name="blacklist_empty">ब्लैकलिस्ट खाली</string>
     <string name="pre_cache">प्री कैश</string>
-    <string name="swipe_to_hide_song">गाना छिपाने के लिए स्वाइप करें</string>
-    <string name="swipe_to_hide_song_description">जब आप किसी गाने को बाईं ओर स्वाइप करते हैं, तो वह डेटाबेस और कैश से हट जाता है</string>
-    <string name="swipe_to_hide_song_confirm">गाना छिपाने के लिए स्वाइप की पुष्टि करें</string>
-    <string name="swipe_to_hide_song_confirm_description">जब आप छिपाने के लिए स्वाइप करते हैं, तो आपको पहले पुष्टि करनी होगी</string>
     <string name="hide_explicit">अश्लील गाने छिपाएँ</string>
     <string name="hide_explicit_description">पूरे ऐप में सभी अश्लील गाने छिपा देता है। प्लेयर भी अश्लील गाने आने पर उन्हें छोड़ देगा और यह सेटिंग सक्षम है।</string>
     <string name="version">संस्करण</string>

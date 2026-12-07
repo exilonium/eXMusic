@@ -315,10 +315,6 @@
     <string name="reset_blacklist">Redefinir lista negra</string>
     <string name="blacklist_empty">Lista negra vazia</string>
     <string name="pre_cache">Pré-Download</string>
-    <string name="swipe_to_hide_song">Deslizar para ocultar música</string>
-    <string name="swipe_to_hide_song_description">Quando você desliza uma música para a esquerda, ela é removida do banco de dados e dos downloads</string>
-    <string name="swipe_to_hide_song_confirm">Confirmar deslizar para ocultar música</string>
-    <string name="swipe_to_hide_song_confirm_description">Ao deslizar para ocultar, você precisará confirmar</string>
     <string name="hide_explicit">Ocultar músicas explícitas</string>
     <string name="hide_explicit_description">Oculta todas as músicas explícitas em todo o app. O reprodutor também pulará músicas explícitas ao encontrá-las, se esta configuração estiver ativada.</string>
     <string name="version">Versão</string>

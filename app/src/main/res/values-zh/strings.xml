@@ -319,10 +319,6 @@
     <string name="reset_blacklist">重置黑名单</string>
     <string name="blacklist_empty">黑名单为空</string>
     <string name="pre_cache">预缓存</string>
-    <string name="swipe_to_hide_song">滑动隐藏歌曲</string>
-    <string name="swipe_to_hide_song_description">当你向左滑动一首歌曲时，它将从数据库和缓存中移除</string>
-    <string name="swipe_to_hide_song_confirm">确认滑动隐藏歌曲</string>
-    <string name="swipe_to_hide_song_confirm_description">在执行隐藏操作前，需要先确认</string>
     <string name="hide_explicit">隐藏带有脏话的歌曲</string>
     <string name="hide_explicit_description">在整个应用程序中隐藏所有带有脏话的歌曲。当启用此设置时，播放器还会跳过播放时遇到的带有脏话的歌曲。</string>
     <string name="version">版本</string>

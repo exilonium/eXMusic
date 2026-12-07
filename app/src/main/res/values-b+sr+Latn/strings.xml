@@ -309,10 +309,6 @@
     <string name="reset_blacklist">Resetuj crnu listu</string>
     <string name="blacklist_empty">Crna lista je prazna</string>
     <string name="pre_cache">Prethodno keširanje</string>
-    <string name="swipe_to_hide_song">Prevuci da sakriješ pesmu</string>
-    <string name="swipe_to_hide_song_description">Kada prevučete pesmu ulevo, biće uklonjena iz baze i keša</string>
-    <string name="swipe_to_hide_song_confirm">Potvrdi prevlačenje za skrivanje pesme</string>
-    <string name="swipe_to_hide_song_confirm_description">Kada prevučete za skrivanje, prvo morate potvrditi</string>
     <string name="hide_explicit">Sakrij eksplicitne pesme</string>
     <string name="hide_explicit_description">Sakriva sve eksplicitne pesme u celoj aplikaciji. Plejer će takođe preskakati eksplicitne pesme kada naiđe na njih, ukoliko je ova opcija omogućena.</string>
     <string name="version">Verzija</string>

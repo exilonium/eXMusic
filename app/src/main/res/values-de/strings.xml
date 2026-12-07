@@ -315,10 +315,6 @@
     <string name="reset_blacklist">Schwarze Liste zurücksetzen</string>
     <string name="blacklist_empty">Schwarze Liste ist leer</string>
     <string name="pre_cache">In den Cache laden</string>
-    <string name="swipe_to_hide_song">Wischen, um Lied zu löschen</string>
-    <string name="swipe_to_hide_song_description">Wenn Sie einen Titel nach links wischen, wird er aus der Datenbank und dem Zwischenspeicher entfernt</string>
-    <string name="swipe_to_hide_song_confirm">Wischen zum Löschen bestätigen</string>
-    <string name="swipe_to_hide_song_confirm_description">Wenn Sie zum Löschen wischen, müssen Sie zunächst bestätigen</string>
     <string name="hide_explicit">Explizite Lieder ausblenden</string>
     <string name="hide_explicit_description">Blendet alle expliziten Lieder in der gesamten App aus. Der Player überspringt auch explizite Lieder, wenn er auf eines stößt und diese Einstellung aktiviert ist.</string>
     <string name="version">Version</string>

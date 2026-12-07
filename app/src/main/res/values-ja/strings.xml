@@ -299,10 +299,6 @@
     <string name="reset_blacklist">ブラックリストをリセットする</string>
     <string name="blacklist_empty">ブラックリストはありません</string>
     <string name="pre_cache">プリキャッシュ</string>
-    <string name="swipe_to_hide_song">スワイプして曲を削除</string>
-    <string name="swipe_to_hide_song_description">曲を左にスワイプすると、データベースとキャッシュから削除されます</string>
-    <string name="swipe_to_hide_song_confirm">スワイプを確認する</string>
-    <string name="swipe_to_hide_song_confirm_description">スワイプして削除する場合は、確認する必要があります</string>
     <string name="version">バージョン</string>
     <string name="check_new_version">アップデートを確認する</string>
     <string name="current_version">バージョン v%1$s を実行しています</string>

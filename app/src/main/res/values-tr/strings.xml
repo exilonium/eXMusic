@@ -294,10 +294,6 @@
     <string name="reset_blacklist">Kara listeyi sıfırla</string>
     <string name="blacklist_empty">Kara liste boş</string>
     <string name="pre_cache">Önbellek</string>
-    <string name="swipe_to_hide_song">Şarkıyı gizlemek için kaydır</string>
-    <string name="swipe_to_hide_song_description">Bir şarkıyı sola kaydırdığınızda, veritabanından ve önbellekten kaldırılır</string>
-    <string name="swipe_to_hide_song_confirm">Şarkıyı gizlemek için kaydırmayı onayla</string>
-    <string name="swipe_to_hide_song_confirm_description">Gizlemek için kaydırdığınızda önce onaylamanız gerekir</string>
     <string name="version">Sürüm</string>
     <string name="check_new_version">Güncellemeleri kontrol edin</string>
     <string name="current_version">Şu anda v%1$s sürümünü kullanıyorsunuz</string>

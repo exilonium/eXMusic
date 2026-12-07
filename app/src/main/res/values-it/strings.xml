@@ -368,10 +368,6 @@
 
     <string name="pre_cache">Pre-cache</string>
 
-    <string name="swipe_to_hide_song">Scorri per nascondere brano</string>
-    <string name="swipe_to_hide_song_description">Quando scorri un brano verso sinistra, viene rimosso dal database e dalla cache</string>
-    <string name="swipe_to_hide_song_confirm">Conferma scorrimento per nascondere brano</string>
-    <string name="swipe_to_hide_song_confirm_description">Quando scorri per nascondere, devi prima confermare</string>
     <string name="hide_explicit">Nascondi brani espliciti</string>
     <string name="hide_explicit_description">Nasconde tutti i brani espliciti in tutta l\'app. Il player salterà anche i brani espliciti quando ne incontra uno e questa impostazione è abilitata.</string>
 

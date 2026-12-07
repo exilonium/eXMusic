@@ -315,10 +315,6 @@
     <string name="reset_blacklist">Restablir llista negra</string>
     <string name="blacklist_empty">Llista negra buida</string>
     <string name="pre_cache">Pre-memòria cau</string>
-    <string name="swipe_to_hide_song">Lliscar per amagar cançó</string>
-    <string name="swipe_to_hide_song_description">Quan llisqueu una cançó cap a l\'esquerra, s\'elimina de la base de dades i la memòria cau</string>
-    <string name="swipe_to_hide_song_confirm">Confirmar lliscament per amagar cançó</string>
-    <string name="swipe_to_hide_song_confirm_description">Quan llisqueu per amagar, primer haureu de confirmar</string>
     <string name="hide_explicit">Amagar cançons explícites</string>
     <string name="hide_explicit_description">Amaga totes les cançons explícites a tota l\'aplicació. El reproductor també saltarà les cançons explícites quan en trobi una i aquest ajust estigui habilitat.</string>
     <string name="version">Versió</string>

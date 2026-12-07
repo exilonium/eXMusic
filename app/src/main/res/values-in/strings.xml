@@ -289,10 +289,6 @@
     <string name="reset_blacklist">Setel ulang daftar hitam</string>
     <string name="blacklist_empty">Daftar hitam kosong</string>
     <string name="pre_cache">Pra-cache</string>
-    <string name="swipe_to_hide_song">Geser untuk menyembunyikan lagu</string>
-    <string name="swipe_to_hide_song_description">Ketika Anda menggeser lagu ke kiri, akan menghapus lagu dari database dan cache</string>
-    <string name="swipe_to_hide_song_confirm">Konfirmasi gesek untuk menyembunyikan lagu</string>
-    <string name="swipe_to_hide_song_confirm_description">Ketika Anda menggeser untuk menyembunyikan, Anda harus mengkonfirmasi terlebih dahulu</string>
     <string name="version">Versi</string>
     <string name="check_new_version">Periksa pembaruan</string>
     <string name="current_version">Anda saat ini menggunakan versi v%1$s</string>

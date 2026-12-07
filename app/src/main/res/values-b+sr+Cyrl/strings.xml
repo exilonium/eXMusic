@@ -309,10 +309,6 @@
     <string name="reset_blacklist">Ресетуј црну листу</string>
     <string name="blacklist_empty">Црна листа је празна</string>
     <string name="pre_cache">Претходно кеширање</string>
-    <string name="swipe_to_hide_song">Превуци да сакријеш песму</string>
-    <string name="swipe_to_hide_song_description">Када превучете песму улево, биће уклоњена из базе и кеша</string>
-    <string name="swipe_to_hide_song_confirm">Потврди превлачење за скривање песме</string>
-    <string name="swipe_to_hide_song_confirm_description">Када превучете за скривање, прво морате потврдити</string>
     <string name="hide_explicit">Сакриј експлицитне песме</string>
     <string name="hide_explicit_description">Сакрива све експлицитне песме у целој апликацији. Плејер ће такође прескакати експлицитне песме када наиђе на њих, уколико је ова опција омогућена.</string>
     <string name="version">Верзија</string>
