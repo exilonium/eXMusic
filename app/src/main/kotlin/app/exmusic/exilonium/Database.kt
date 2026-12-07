@@ -500,6 +500,9 @@ interface DatabaseAccessor {
     @Query("SELECT * FROM Format WHERE songId = :songId")
     fun format(songId: String): Flow<Format?>
 
+    @Query("SELECT contentLength FROM Format WHERE songId = :songId")
+    fun formatContentLength(songId: String): Long?
+
     @Transaction
     @Query(
         """

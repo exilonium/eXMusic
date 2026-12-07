@@ -1712,17 +1712,29 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             }
 
             val cachedLength = ContentMetadata.getContentLength(cache.getContentMetadata(mediaId))
-            val remainingCached = if (cachedLength != C.LENGTH_UNSET.toLong()) {
-                (cachedLength - dataSpec.position).coerceAtLeast(0L)
-            } else null
+            val knownLength = cachedLength.takeIf { it != C.LENGTH_UNSET.toLong() }
+                ?: runCatching { Database.formatContentLength(mediaId) }.getOrNull()
+            val remainingCached = knownLength?.let { (it - dataSpec.position).coerceAtLeast(0L) }
             val requestedLength = dataSpec.length.takeIf { it != C.LENGTH_UNSET.toLong() }
             val checkLength = listOfNotNull(requestedLength, remainingCached).minOrNull()
             val isCachedRange =
-                (remainingCached != null && dataSpec.position >= cachedLength) ||
+                (knownLength != null && dataSpec.position >= knownLength) ||
                     (checkLength != null && checkLength > 0L && cache.isCached(mediaId, dataSpec.position, checkLength))
 
             if (dataSpec.isLocal || isCachedRange) {
-                dataSpec
+                // If SimpleCache lacks exo_len metadata, bound an unbounded read to Format.contentLength
+                // so CacheDataSource stops cleanly at EOF instead of probing upstream offline.
+                if (
+                    !dataSpec.isLocal &&
+                    cachedLength == C.LENGTH_UNSET.toLong() &&
+                    requestedLength == null &&
+                    remainingCached != null &&
+                    remainingCached > 0L
+                ) {
+                    dataSpec.subrange(0, remainingCached)
+                } else {
+                    dataSpec
+                }
             } else {
                 uriCache[mediaId]?.let { cachedUri ->
                     dataSpec
