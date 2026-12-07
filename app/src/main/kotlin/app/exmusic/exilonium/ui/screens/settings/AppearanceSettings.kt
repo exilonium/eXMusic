@@ -135,13 +135,6 @@ fun AppearanceSettings() = with(AppearancePreferences) {
                 onCheckedChange = { PlayerPreferences.isShowingPrevButtonCollapsed = it }
             )
 
-            SwitchSettingsEntry(
-                title = stringResource(R.string.swipe_horizontally_to_close),
-                text = stringResource(R.string.swipe_horizontally_to_close_description),
-                isChecked = PlayerPreferences.horizontalSwipeToClose,
-                onCheckedChange = { PlayerPreferences.horizontalSwipeToClose = it }
-            )
-
             EnumValueSelectorSettingsEntry(
                 title = stringResource(R.string.player_layout),
                 selectedValue = PlayerPreferences.playerLayout,
@@ -166,13 +159,6 @@ fun AppearanceSettings() = with(AppearancePreferences) {
                 selectedValue = PlayerPreferences.seekBarStyle,
                 onValueSelect = { PlayerPreferences.seekBarStyle = it },
                 valueText = { it.displayName() }
-            )
-
-            SwitchSettingsEntry(
-                title = stringResource(R.string.swipe_to_remove_item),
-                text = stringResource(R.string.swipe_to_remove_item_description),
-                isChecked = PlayerPreferences.horizontalSwipeToRemoveItem,
-                onCheckedChange = { PlayerPreferences.horizontalSwipeToRemoveItem = it }
             )
 
             SwitchSettingsEntry(
@@ -211,24 +197,27 @@ fun AppearanceSettings() = with(AppearancePreferences) {
                 onCheckedChange = { hapticFeedback = it }
             )
         }
-        SettingsGroup(title = stringResource(R.string.songs)) {
+        SettingsGroup(title = stringResource(R.string.swipes)) {
             SwitchSettingsEntry(
-                title = stringResource(R.string.swipe_to_hide_song),
-                text = stringResource(R.string.swipe_to_hide_song_description),
-                isChecked = swipeToHideSong,
-                onCheckedChange = { swipeToHideSong = it }
+                title = stringResource(R.string.swipe_song_actions),
+                text = stringResource(R.string.swipe_song_actions_description),
+                isChecked = swipeActions,
+                onCheckedChange = { swipeActions = it }
             )
-            AnimatedVisibility(
-                visible = swipeToHideSong,
-                label = ""
-            ) {
-                SwitchSettingsEntry(
-                    title = stringResource(R.string.swipe_to_hide_song_confirm),
-                    text = stringResource(R.string.swipe_to_hide_song_confirm_description),
-                    isChecked = swipeToHideSongConfirm,
-                    onCheckedChange = { swipeToHideSongConfirm = it }
-                )
-            }
+            SwitchSettingsEntry(
+                title = stringResource(R.string.swipe_to_remove_item),
+                text = stringResource(R.string.swipe_to_remove_item_description),
+                isChecked = PlayerPreferences.horizontalSwipeToRemoveItem,
+                onCheckedChange = { PlayerPreferences.horizontalSwipeToRemoveItem = it }
+            )
+            SwitchSettingsEntry(
+                title = stringResource(R.string.swipe_horizontally_to_close),
+                text = stringResource(R.string.swipe_horizontally_to_close_description),
+                isChecked = PlayerPreferences.horizontalSwipeToClose,
+                onCheckedChange = { PlayerPreferences.horizontalSwipeToClose = it }
+            )
+        }
+        SettingsGroup(title = stringResource(R.string.songs)) {
             SwitchSettingsEntry(
                 title = stringResource(R.string.hide_explicit),
                 text = stringResource(R.string.hide_explicit_description),

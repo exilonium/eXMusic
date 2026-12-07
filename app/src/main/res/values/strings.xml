@@ -354,10 +354,9 @@
     <string name="reset_blacklist">Reset blacklist</string>
     <string name="blacklist_empty">Blacklist empty</string>
     <string name="pre_cache">Pre cache</string>
-    <string name="swipe_to_hide_song">Swipe to hide song</string>
-    <string name="swipe_to_hide_song_description">When you swipe a song to the left, it gets removed from the database and cache</string>
-    <string name="swipe_to_hide_song_confirm">Confirm swipe to hide song</string>
-    <string name="swipe_to_hide_song_confirm_description">When you swipe to hide, you first have to confirm</string>
+    <string name="swipes">Swipes</string>
+    <string name="swipe_song_actions">Swipe gestures on songs</string>
+    <string name="swipe_song_actions_description">Swipe right to play next, swipe left to enqueue or remove</string>
     <string name="haptics">Haptic feedback</string>
     <string name="haptic_feedback">Enable haptics</string>
     <string name="haptic_feedback_description">Vibrate across the app for gestures, scrubbing, and reordering</string>

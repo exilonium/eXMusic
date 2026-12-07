@@ -61,7 +61,6 @@ import app.exmusic.exilonium.LocalPlayerAwareWindowInsets
 import app.exmusic.exilonium.LocalPlayerServiceBinder
 import app.exmusic.exilonium.R
 import app.exmusic.exilonium.models.Song
-import app.exmusic.exilonium.preferences.AppearancePreferences
 import app.exmusic.exilonium.preferences.OrderPreferences
 import app.exmusic.exilonium.query
 import app.exmusic.exilonium.service.isLocal
@@ -75,7 +74,6 @@ import app.exmusic.exilonium.ui.components.themed.HeaderIconButton
 import app.exmusic.exilonium.ui.components.themed.InHistoryMediaItemMenu
 import app.exmusic.exilonium.ui.components.themed.TextField
 import app.exmusic.exilonium.ui.items.SongItem
-import app.exmusic.exilonium.ui.modifiers.swipeToClose
 import app.exmusic.exilonium.ui.screens.Route
 import app.exmusic.exilonium.utils.asMediaItem
 import app.exmusic.exilonium.utils.center
@@ -266,21 +264,7 @@ fun HomeSongs(
                                 )
                             }
                         )
-                        .animateItem()
-                        .let {
-                            if (AppearancePreferences.swipeToHideSong) it.swipeToClose(
-                                key = song.id,
-                                requireUnconsumed = true
-                            ) { animationJob ->
-                                if (AppearancePreferences.swipeToHideSongConfirm)
-                                    hidingSong = song.id
-                                else {
-                                    if (!song.isLocal) binder?.cache?.removeResource(song.id)
-                                    transaction { Database.delete(song) }
-                                }
-                                animationJob.join()
-                            } else it
-                        },
+                        .animateItem(),
                     song = song,
                     thumbnailSize = Dimensions.thumbnails.song,
                     onThumbnailContent = if (sortBy == SongSortBy.PlayTime) {

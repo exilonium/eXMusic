@@ -37,8 +37,7 @@ object AppearancePreferences : GlobalPreferencesHolder() {
     var applyFontPadding by boolean(false)
     val isShowingThumbnailInLockscreenProperty = boolean(true)
     var isShowingThumbnailInLockscreen by isShowingThumbnailInLockscreenProperty
-    var swipeToHideSong by boolean(false)
-    var swipeToHideSongConfirm by boolean(true)
+    var swipeActions by boolean(true)
     var maxThumbnailSize by int(1920)
     var hideExplicit by boolean(false)
     var autoPip by boolean(false)

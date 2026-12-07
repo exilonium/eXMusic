@@ -99,7 +99,10 @@ fun SongItem(
     clip = clip,
     isPlaying = isPlaying,
     hideExplicit = hideExplicit,
-    swipeMediaItem = if (enableSwipe) remember(song) { song.asMediaItem } else null
+    swipeKey = if (enableSwipe) song.key else null,
+    swipeMediaItem = if (enableSwipe) {
+        { song.asMediaItem }
+    } else null
 )
 
 @Composable
@@ -131,7 +134,10 @@ fun SongItem(
         clip = clip,
         isPlaying = isPlaying,
         hideExplicit = hideExplicit,
-        swipeMediaItem = if (enableSwipe) song else null
+        swipeKey = if (enableSwipe) song.mediaId else null,
+        swipeMediaItem = if (enableSwipe) {
+            { song }
+        } else null
     )
 }
 
@@ -164,7 +170,10 @@ fun SongItem(
     clip = clip,
     isPlaying = isPlaying,
     hideExplicit = hideExplicit,
-    swipeMediaItem = if (enableSwipe) remember(song) { song.asMediaItem } else null,
+    swipeKey = if (enableSwipe) song.id else null,
+    swipeMediaItem = if (enableSwipe) {
+        { song.asMediaItem }
+    } else null,
     onSwipeLeftSecondary = onSwipeLeftSecondary
 )
 
@@ -184,7 +193,8 @@ fun SongItem(
     clip: Boolean = true,
     isPlaying: Boolean = false,
     hideExplicit: Boolean = AppearancePreferences.hideExplicit,
-    swipeMediaItem: MediaItem? = null,
+    swipeKey: String? = null,
+    swipeMediaItem: (() -> MediaItem)? = null,
     onSwipeLeftSecondary: (() -> Unit)? = null
 ) {
     val (colorPalette, typography, _, thumbnailShape) = LocalAppearance.current
@@ -232,6 +242,7 @@ fun SongItem(
         clip = clip,
         isPlaying = isPlaying,
         hideExplicit = hideExplicit,
+        swipeKey = swipeKey,
         swipeMediaItem = swipeMediaItem,
         onSwipeLeftSecondary = onSwipeLeftSecondary
     )
@@ -239,32 +250,31 @@ fun SongItem(
 
 @Composable
 private fun SwipeableSongBox(
-    mediaItem: MediaItem?,
+    swipeKey: String?,
+    mediaItem: (() -> MediaItem)?,
     onSwipeLeftSecondary: (() -> Unit)?,
     modifier: Modifier = Modifier,
     content: @Composable (Modifier) -> Unit
 ) {
-    val binder = LocalPlayerServiceBinder.current
     val slot = remember { movableContentOf(content) }
-    if (mediaItem == null && onSwipeLeftSecondary == null) {
+    if (!AppearancePreferences.swipeActions || (mediaItem == null && onSwipeLeftSecondary == null)) {
         slot(modifier)
         return
     }
 
+    val binder = LocalPlayerServiceBinder.current
     val (colorPalette, _, _, _) = LocalAppearance.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
-    val itemKey = mediaItem?.mediaId
-    val motion = remember(itemKey) { Animatable(0f) }
-    val heightFraction = remember(itemKey) { Animatable(1f) }
     var boxWidth by remember { mutableFloatStateOf(0f) }
-    var offset by remember(itemKey) { mutableFloatStateOf(0f) }
-    var stage by remember(itemKey) { mutableIntStateOf(0) }
-    var collapsing by remember(itemKey) { mutableStateOf(false) }
-    var lockedDir by remember(itemKey) { mutableIntStateOf(0) }
-    var releaseId by remember(itemKey) { mutableIntStateOf(0) }
-    var releaseJob by remember(itemKey) { mutableStateOf<Job?>(null) }
+    var offset by remember(swipeKey) { mutableFloatStateOf(0f) }
+    var heightFraction by remember(swipeKey) { mutableFloatStateOf(1f) }
+    var stage by remember(swipeKey) { mutableIntStateOf(0) }
+    var collapsing by remember(swipeKey) { mutableStateOf(false) }
+    var lockedDir by remember(swipeKey) { mutableIntStateOf(0) }
+    var releaseId by remember(swipeKey) { mutableIntStateOf(0) }
+    var releaseJob by remember(swipeKey) { mutableStateOf<Job?>(null) }
     val currentMediaItem by rememberUpdatedState(mediaItem)
     val currentLeftSecondary by rememberUpdatedState(onSwipeLeftSecondary)
 
@@ -273,7 +283,7 @@ private fun SwipeableSongBox(
     val secondaryArmAt = with(density) { minOf(boxWidth * 0.45f, 160.dp.toPx()) }
     val secondaryMaxLeft = with(density) { minOf(boxWidth * 0.54f, 196.dp.toPx()) }
 
-    DisposableEffect(itemKey) {
+    DisposableEffect(swipeKey) {
         onDispose { releaseJob?.cancel() }
     }
 
@@ -281,20 +291,20 @@ private fun SwipeableSongBox(
         val secondary = currentLeftSecondary
         val isSecondaryTriggered = !cancelled && offset < 0f && secondary != null &&
             boxWidth > 0f && abs(offset) >= secondaryArmAt
-        val item = currentMediaItem
+        val itemProvider = currentMediaItem
         val action: (() -> Unit)? = when {
             cancelled || boxWidth <= 0f || abs(offset) < armAt -> null
             isSecondaryTriggered -> secondary
-            offset < 0f -> item?.let { { binder?.player?.enqueue(it) } }
-            else -> item?.let { { binder?.player?.addNext(it) } }
+            offset < 0f -> itemProvider?.let { provider -> { binder?.player?.enqueue(provider()) } }
+            else -> itemProvider?.let { provider -> { binder?.player?.addNext(provider()) } }
         }
         stage = 0
         lockedDir = 0
         val id = ++releaseId
         releaseJob?.cancel()
         releaseJob = scope.launch {
+            val motion = Animatable(offset)
             try {
-                motion.snapTo(offset)
                 if (action != null) {
                     if (AppearancePreferences.hapticFeedback) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -306,9 +316,12 @@ private fun SwipeableSongBox(
                             targetValue = -boxWidth,
                             animationSpec = tween(160, easing = FastOutSlowInEasing)
                         ) { offset = value }
-                        heightFraction.animateTo(0f, tween(150, easing = FastOutSlowInEasing))
+                        val collapse = Animatable(1f)
+                        collapse.animateTo(0f, tween(150, easing = FastOutSlowInEasing)) {
+                            heightFraction = value
+                        }
                         delay(2_000)
-                        heightFraction.snapTo(1f)
+                        heightFraction = 1f
                         collapsing = false
                     }
                 }
@@ -319,22 +332,13 @@ private fun SwipeableSongBox(
             } finally {
                 if (releaseId == id) {
                     offset = 0f
+                    heightFraction = 1f
                     collapsing = false
                 }
             }
         }
     }
 
-    val pillAlpha by animateFloatAsState(if (stage > 0) 0.24f else 0.14f, label = "")
-    val armedScale by animateFloatAsState(
-        targetValue = when (stage) {
-            2 -> 1.18f
-            1 -> 1.1f
-            else -> 1f
-        },
-        label = ""
-    )
-    val swipeProgress = (abs(offset) / armAt).coerceIn(0f, 1f)
     val enqueueLabel = stringResource(R.string.enqueue)
     val playNextLabel = stringResource(R.string.play_next)
     val removeLabel = stringResource(R.string.remove_from_playlist)
@@ -343,7 +347,7 @@ private fun SwipeableSongBox(
         modifier = modifier
             .layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints)
-                val fraction = if (collapsing) heightFraction.value else 1f
+                val fraction = if (collapsing) heightFraction else 1f
                 val targetHeight = (placeable.height * fraction).roundToInt()
                     .coerceAtLeast(if (collapsing) 1 else 0)
                 layout(placeable.width, targetHeight) {
@@ -353,16 +357,16 @@ private fun SwipeableSongBox(
             .onSizeChanged { boxWidth = it.width.toFloat() }
             .semantics {
                 customActions = buildList {
-                    currentMediaItem?.let { item ->
+                    currentMediaItem?.let { provider ->
                         add(
                             CustomAccessibilityAction(enqueueLabel) {
-                                binder?.player?.enqueue(item)
+                                binder?.player?.enqueue(provider())
                                 true
                             }
                         )
                         add(
                             CustomAccessibilityAction(playNextLabel) {
-                                binder?.player?.addNext(item)
+                                binder?.player?.addNext(provider())
                                 true
                             }
                         )
@@ -377,12 +381,13 @@ private fun SwipeableSongBox(
                     }
                 }
             }
-            .pointerInput(itemKey, mediaItem != null, onSwipeLeftSecondary != null) {
+            .pointerInput(swipeKey, mediaItem != null, onSwipeLeftSecondary != null) {
                 detectHorizontalDragGestures(
                     onDragStart = {
                         ++releaseId
                         releaseJob?.cancel()
                         collapsing = false
+                        heightFraction = 1f
                         stage = 0
                         lockedDir = 0
                     },
@@ -417,6 +422,16 @@ private fun SwipeableSongBox(
             }
     ) {
         if (offset != 0f && !collapsing) {
+            val pillAlpha by animateFloatAsState(if (stage > 0) 0.24f else 0.14f, label = "")
+            val armedScale by animateFloatAsState(
+                targetValue = when (stage) {
+                    2 -> 1.18f
+                    1 -> 1.1f
+                    else -> 1f
+                },
+                label = ""
+            )
+            val swipeProgress = (abs(offset) / armAt).coerceIn(0f, 1f)
             val isEndToStart = offset < 0f
             val isSecondaryArmed = isEndToStart && onSwipeLeftSecondary != null && stage == 2
             val icon = when {
@@ -479,7 +494,8 @@ fun SongItem(
     clip: Boolean = true,
     isPlaying: Boolean = false,
     hideExplicit: Boolean = AppearancePreferences.hideExplicit,
-    swipeMediaItem: MediaItem? = null,
+    swipeKey: String? = null,
+    swipeMediaItem: (() -> MediaItem)? = null,
     onSwipeLeftSecondary: (() -> Unit)? = null
 ) {
     if (hideExplicit && explicit) return
@@ -492,6 +508,7 @@ fun SongItem(
     )
 
     SwipeableSongBox(
+        swipeKey = swipeKey,
         mediaItem = swipeMediaItem,
         onSwipeLeftSecondary = onSwipeLeftSecondary,
         modifier = modifier

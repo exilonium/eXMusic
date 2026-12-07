@@ -104,7 +104,8 @@ fun InnertubeItem(
             },
             modifier = playable({ item.asMediaItem }, { item.info?.endpoint }),
             isPlaying = playing && currentMediaId == item.key,
-            swipeMediaItem = remember(item) { item.asMediaItem }
+            swipeKey = item.key,
+            swipeMediaItem = { item.asMediaItem }
         )
 
         is Innertube.AlbumItem -> SongItem(
