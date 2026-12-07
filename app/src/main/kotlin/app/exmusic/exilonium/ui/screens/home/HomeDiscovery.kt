@@ -283,6 +283,7 @@ fun HomeDiscovery(
                             SongItem(
                                 song = song,
                                 thumbnailSize = Dimensions.thumbnails.song,
+                                enableSwipe = false,
                                 modifier = Modifier
                                     .combinedClickable(
                                         onLongClick = {

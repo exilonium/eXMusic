@@ -86,6 +86,11 @@
     <string name="youtube_music_not_installed">YouTube Music is not installed on your device!</string>
     <string name="remove_from_queue">Remove from queue</string>
     <string name="remove_from_playlist">Remove from playlist</string>
+    <string name="removed_from_playlist">Removed from playlist</string>
+    <string name="remove_from_cache">Remove from cache</string>
+    <string name="remove_from_history">Remove from history</string>
+    <string name="removed_from_history">Removed from history</string>
+    <string name="undo">Undo</string>
     <string name="hide_from_quick_picks">Hide from \"Quick picks\"</string>
     <string name="confirm_hide_song">Do you really want to hide this song? Its playback time and cache will be wiped.\nThis action is irreversible.</string>
     <string name="confirm_delete_playlist">Do you really want to delete this playlist?</string>

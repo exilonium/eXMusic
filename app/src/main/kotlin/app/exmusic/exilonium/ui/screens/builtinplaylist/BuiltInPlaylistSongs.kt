@@ -1,8 +1,10 @@
 package app.exmusic.exilonium.ui.screens.builtinplaylist
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -12,12 +14,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -34,6 +44,8 @@ import app.exmusic.exilonium.LocalPlayerServiceBinder
 import app.exmusic.exilonium.R
 import app.exmusic.exilonium.models.Song
 import app.exmusic.exilonium.preferences.DataPreferences
+import app.exmusic.exilonium.query
+import app.exmusic.exilonium.service.isLocal
 import app.exmusic.exilonium.ui.components.LocalMenuState
 import app.exmusic.exilonium.ui.components.screenBackground
 import app.exmusic.exilonium.ui.components.themed.FloatingActionsContainerWithScrollToTop
@@ -57,6 +69,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @Composable
@@ -67,6 +80,10 @@ fun BuiltInPlaylistSongs(
     val (colorPalette) = LocalAppearance.current
     val binder = LocalPlayerServiceBinder.current
     val menuState = LocalMenuState.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val removedFromHistoryText = stringResource(R.string.removed_from_history)
+    val undoText = stringResource(R.string.undo)
 
     var songs by persistList<Song>("${builtInPlaylist.name}/songs")
 
@@ -114,6 +131,25 @@ fun BuiltInPlaylistSongs(
     val lazyListState = rememberLazyListState()
 
     val (currentMediaId, playing) = playingSong(binder)
+
+    val removeFromHistory: (Song) -> Unit = { song ->
+        query {
+            val events = Database.eventsFor(song.id)
+            Database.clearEventsFor(song.id)
+            if (events.isNotEmpty()) {
+                scope.launch {
+                    val result = snackbarHostState.showSnackbar(
+                        message = removedFromHistoryText,
+                        actionLabel = undoText,
+                        duration = SnackbarDuration.Short
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        query { events.forEach(Database::insert) }
+                    }
+                }
+            }
+        }
+    }
 
     Box(modifier = modifier) {
         LazyColumn(
@@ -195,18 +231,27 @@ fun BuiltInPlaylistSongs(
             ) { index, song ->
                 SongItem(
                     modifier = Modifier
+                        .animateItem()
                         .combinedClickable(
                             onLongClick = {
                                 menuState.display {
                                     when (builtInPlaylist) {
                                         BuiltInPlaylist.Offline -> InHistoryMediaItemMenu(
                                             song = song,
-                                            onDismiss = menuState::hide
+                                            onDismiss = menuState::hide,
+                                            onRemoveFromCache = if (!song.isLocal) {
+                                                { binder?.cache?.removeResource(song.id) }
+                                            } else null
+                                        )
+
+                                        BuiltInPlaylist.History -> NonQueuedMediaItemMenu(
+                                            mediaItem = song.asMediaItem,
+                                            onDismiss = menuState::hide,
+                                            onRemoveFromHistory = { removeFromHistory(song) }
                                         )
 
                                         BuiltInPlaylist.Favorites,
-                                        BuiltInPlaylist.Top,
-                                        BuiltInPlaylist.History -> NonQueuedMediaItemMenu(
+                                        BuiltInPlaylist.Top -> NonQueuedMediaItemMenu(
                                             mediaItem = song.asMediaItem,
                                             onDismiss = menuState::hide
                                         )
@@ -225,14 +270,25 @@ fun BuiltInPlaylistSongs(
                     song = song,
                     index = if (builtInPlaylist == BuiltInPlaylist.Top) index else null,
                     thumbnailSize = Dimensions.thumbnails.song,
-                    isPlaying = playing && currentMediaId == song.id
+                    isPlaying = playing && currentMediaId == song.id,
+                    onSwipeLeftSecondary = if (builtInPlaylist == BuiltInPlaylist.History) {
+                        { removeFromHistory(song) }
+                    } else null
                 )
             }
         }
 
+        val fabOffset by animateDpAsState(
+            targetValue = if (snackbarHostState.currentSnackbarData != null) 88.dp else 0.dp,
+            label = ""
+        )
+
+        ThemedSnackbarHost(hostState = snackbarHostState)
+
         FloatingActionsContainerWithScrollToTop(
             lazyListState = lazyListState,
             icon = R.drawable.shuffle,
+            modifier = Modifier.padding(bottom = fabOffset),
             onClick = {
                 if (songs.isEmpty()) return@FloatingActionsContainerWithScrollToTop
                 binder?.stopRadio()
@@ -240,6 +296,31 @@ fun BuiltInPlaylistSongs(
                     songs.shuffled().map(Song::asMediaItem)
                 )
             }
+        )
+    }
+}
+
+@Composable
+internal fun BoxScope.ThemedSnackbarHost(hostState: SnackbarHostState) {
+    val (colorPalette, _, _, thumbnailShape) = LocalAppearance.current
+
+    SnackbarHost(
+        hostState = hostState,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(
+                LocalPlayerAwareWindowInsets.current
+                    .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                    .asPaddingValues()
+            )
+            .padding(horizontal = 16.dp, vertical = 16.dp)
+    ) { data ->
+        Snackbar(
+            snackbarData = data,
+            shape = thumbnailShape,
+            containerColor = colorPalette.background2,
+            contentColor = colorPalette.text,
+            actionColor = colorPalette.accent
         )
     }
 }

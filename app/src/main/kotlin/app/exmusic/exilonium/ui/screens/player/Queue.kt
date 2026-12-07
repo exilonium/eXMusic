@@ -309,6 +309,7 @@ fun Queue(
                         SongItem(
                             song = window.mediaItem,
                             thumbnailSize = Dimensions.thumbnails.song,
+                            enableSwipe = false,
                             onThumbnailContent = {
                                 musicBarsTransition.AnimatedVisibility(
                                     visible = { it == window.firstPeriodIndex },

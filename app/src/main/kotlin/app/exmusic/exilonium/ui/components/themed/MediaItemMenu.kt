@@ -95,7 +95,8 @@ import kotlinx.coroutines.withContext
 fun InHistoryMediaItemMenu(
     onDismiss: () -> Unit,
     song: Song,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRemoveFromCache: (() -> Unit)? = null
 ) {
     var isHiding by rememberSaveable { mutableStateOf(false) }
 
@@ -109,6 +110,7 @@ fun InHistoryMediaItemMenu(
         onDismiss = onDismiss,
         song = song,
         onHideFromDatabase = { isHiding = true },
+        onRemoveFromCache = onRemoveFromCache,
         modifier = modifier
     )
 }
@@ -118,11 +120,13 @@ fun InHistoryMediaItemMenu(
     onDismiss: () -> Unit,
     song: Song,
     onHideFromDatabase: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRemoveFromCache: (() -> Unit)? = null
 ) = NonQueuedMediaItemMenu(
     mediaItem = song.asMediaItem,
     onDismiss = onDismiss,
     onHideFromDatabase = onHideFromDatabase,
+    onRemoveFromCache = onRemoveFromCache,
     modifier = modifier
 )
 
@@ -152,7 +156,9 @@ fun NonQueuedMediaItemMenu(
     modifier: Modifier = Modifier,
     onRemoveFromPlaylist: (() -> Unit)? = null,
     onHideFromDatabase: (() -> Unit)? = null,
-    onRemoveFromQuickPicks: (() -> Unit)? = null
+    onRemoveFromQuickPicks: (() -> Unit)? = null,
+    onRemoveFromCache: (() -> Unit)? = null,
+    onRemoveFromHistory: (() -> Unit)? = null
 ) {
     val binder = LocalPlayerServiceBinder.current
 
@@ -174,6 +180,8 @@ fun NonQueuedMediaItemMenu(
         onRemoveFromPlaylist = onRemoveFromPlaylist,
         onHideFromDatabase = onHideFromDatabase,
         onRemoveFromQuickPicks = onRemoveFromQuickPicks,
+        onRemoveFromCache = onRemoveFromCache,
+        onRemoveFromHistory = onRemoveFromHistory,
         modifier = modifier
     )
 }
@@ -209,6 +217,8 @@ fun BaseMediaItemMenu(
     onRemoveFromPlaylist: (() -> Unit)? = null,
     onHideFromDatabase: (() -> Unit)? = null,
     onRemoveFromQuickPicks: (() -> Unit)? = null,
+    onRemoveFromCache: (() -> Unit)? = null,
+    onRemoveFromHistory: (() -> Unit)? = null,
     onShowSpeedDialog: (() -> Unit)? = null,
     onShowNormalizationDialog: (() -> Unit)? = null
 ) {
@@ -252,6 +262,8 @@ fun BaseMediaItemMenu(
             context.startActivity(Intent.createChooser(sendIntent, null))
         },
         onRemoveFromQuickPicks = onRemoveFromQuickPicks,
+        onRemoveFromCache = onRemoveFromCache,
+        onRemoveFromHistory = onRemoveFromHistory,
         onShowSpeedDialog = onShowSpeedDialog,
         onShowNormalizationDialog = onShowNormalizationDialog,
         modifier = modifier
@@ -276,6 +288,8 @@ fun MediaItemMenu(
     onGoToAlbum: ((String) -> Unit)? = null,
     onGoToArtist: ((String) -> Unit)? = null,
     onRemoveFromQuickPicks: (() -> Unit)? = null,
+    onRemoveFromCache: (() -> Unit)? = null,
+    onRemoveFromHistory: (() -> Unit)? = null,
     onShowSpeedDialog: (() -> Unit)? = null,
     onShowNormalizationDialog: (() -> Unit)? = null
 ) {
@@ -417,7 +431,8 @@ fun MediaItemMenu(
                     song = mediaItem,
                     thumbnailSize = Dimensions.thumbnails.song,
                     modifier = Modifier.weight(1f),
-                    showDuration = false
+                    showDuration = false,
+                    enableSwipe = false
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -815,6 +830,28 @@ fun MediaItemMenu(
                     onClick = {
                         onDismiss()
                         onRemoveFromQuickPicks()
+                    }
+                )
+            }
+
+            onRemoveFromCache?.let {
+                MenuEntry(
+                    icon = R.drawable.trash,
+                    text = stringResource(R.string.remove_from_cache),
+                    onClick = {
+                        onDismiss()
+                        onRemoveFromCache()
+                    }
+                )
+            }
+
+            onRemoveFromHistory?.let {
+                MenuEntry(
+                    icon = R.drawable.trash,
+                    text = stringResource(R.string.remove_from_history),
+                    onClick = {
+                        onDismiss()
+                        onRemoveFromHistory()
                     }
                 )
             }

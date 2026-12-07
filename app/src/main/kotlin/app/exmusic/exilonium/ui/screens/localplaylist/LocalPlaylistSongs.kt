@@ -1,6 +1,7 @@
 package app.exmusic.exilonium.ui.screens.localplaylist
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +67,7 @@ import app.exmusic.exilonium.ui.components.themed.ReorderHandle
 import app.exmusic.exilonium.ui.components.themed.SecondaryTextButton
 import app.exmusic.exilonium.ui.components.themed.TextFieldDialog
 import app.exmusic.exilonium.ui.items.SongItem
+import app.exmusic.exilonium.ui.screens.builtinplaylist.ThemedSnackbarHost
 import app.exmusic.exilonium.utils.PlaylistDownloadIcon
 import app.exmusic.exilonium.utils.asMediaItem
 import app.exmusic.exilonium.utils.completed
@@ -99,6 +104,9 @@ fun LocalPlaylistSongs(
 
     val coroutineScope = rememberCoroutineScope()
     val lazyListState = rememberLazyListState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val removedFromPlaylistText = stringResource(R.string.removed_from_playlist)
+    val undoText = stringResource(R.string.undo)
 
     var loading by remember { mutableStateOf(false) }
 
@@ -321,16 +329,43 @@ fun LocalPlaylistSongs(
                             )
                         },
                         clip = !reorderingState.isDragging,
-                        isPlaying = playing && currentMediaId == song.id
+                        isPlaying = playing && currentMediaId == song.id,
+                        onSwipeLeftSecondary = {
+                            transaction {
+                                Database.move(playlist.id, index, Int.MAX_VALUE)
+                                Database.delete(SongPlaylistMap(song.id, playlist.id, Int.MAX_VALUE))
+                            }
+                            coroutineScope.launch {
+                                val result = snackbarHostState.showSnackbar(
+                                    message = removedFromPlaylistText,
+                                    actionLabel = undoText,
+                                    duration = SnackbarDuration.Short
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    transaction {
+                                        Database.insert(SongPlaylistMap(song.id, playlist.id, Int.MAX_VALUE))
+                                        Database.move(playlist.id, Int.MAX_VALUE, index)
+                                    }
+                                }
+                            }
+                        }
                     )
                 }
             }
         }
 
+        val fabOffset by animateDpAsState(
+            targetValue = if (snackbarHostState.currentSnackbarData != null) 88.dp else 0.dp,
+            label = ""
+        )
+
+        ThemedSnackbarHost(hostState = snackbarHostState)
+
         FloatingActionsContainerWithScrollToTop(
             lazyListState = lazyListState,
             icon = R.drawable.shuffle,
             visible = !reorderingState.isDragging,
+            modifier = Modifier.padding(bottom = fabOffset),
             onClick = {
                 if (songs.isEmpty()) return@FloatingActionsContainerWithScrollToTop
 

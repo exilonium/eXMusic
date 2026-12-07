@@ -689,6 +689,9 @@ interface DatabaseAccessor {
     @Query("DELETE FROM Event")
     fun clearEvents()
 
+    @Query("SELECT * FROM Event WHERE songId = :songId")
+    fun eventsFor(songId: String): List<Event>
+
     @Query("DELETE FROM Event WHERE songId = :songId")
     fun clearEventsFor(songId: String)
 
