@@ -228,7 +228,7 @@ fun Queue(
         state = layoutState,
         modifier = modifier.fillMaxSize(),
         collapsedContent = { innerModifier ->
-            Row(
+            Box(
                 modifier = Modifier
                     .clip(shape)
                     .playerGlass(
@@ -238,24 +238,33 @@ fun Queue(
                     )
                     .fillMaxSize()
                     .then(innerModifier)
-                    .padding(horizontalBottomPaddingValues),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(horizontalBottomPaddingValues)
+                    .padding(horizontal = 20.dp)
             ) {
-                Spacer(modifier = Modifier.width(4.dp))
-                beforeContent()
-                Spacer(modifier = Modifier.weight(1f))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.align(Alignment.CenterStart)
+                ) {
+                    beforeContent()
+                }
 
                 Image(
                     painter = painterResource(R.drawable.playlist),
                     contentDescription = null,
                     colorFilter = ColorFilter.tint(colorPalette.text),
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(18.dp)
                 )
 
-                Spacer(modifier = Modifier.weight(1f))
-                afterContent()
-                Spacer(modifier = Modifier.width(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.align(Alignment.CenterEnd)
+                ) {
+                    afterContent()
+                }
             }
         }
     ) {
@@ -492,15 +501,14 @@ fun Queue(
                 )
             }
 
-            Row(
+            Box(
                 modifier = Modifier
                     .clickable(onClick = layoutState::collapseSoft)
                     .playerGlass(colorPalette = colorPalette, fill = colorPalette.playerQueueBar)
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
                     .padding(horizontalBottomPaddingValues)
-                    .height(64.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .height(64.dp)
             ) {
                 TextToggle(
                     state = PlayerPreferences.queueLoopEnabled,
@@ -509,17 +517,18 @@ fun Queue(
                     },
                     name = stringResource(R.string.queue_loop),
                     backgroundColor = colorPalette.playerControl,
-                    borderColor = colorPalette.playerEdge
+                    borderColor = colorPalette.playerEdge,
+                    modifier = Modifier.align(Alignment.CenterStart)
                 )
 
-                Spacer(modifier = Modifier.weight(1f))
                 Image(
                     painter = painterResource(R.drawable.chevron_down),
                     contentDescription = null,
                     colorFilter = ColorFilter.tint(colorPalette.text),
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(18.dp)
                 )
-                Spacer(modifier = Modifier.weight(1f))
 
                 BasicText(
                     text = pluralStringResource(
@@ -529,6 +538,7 @@ fun Queue(
                     ),
                     style = typography.xxs.medium,
                     modifier = Modifier
+                        .align(Alignment.CenterEnd)
                         .clip(16.dp.roundedShape)
                         .clickable {
                             fun addToPlaylist(playlist: Playlist, index: Int) = transaction {
