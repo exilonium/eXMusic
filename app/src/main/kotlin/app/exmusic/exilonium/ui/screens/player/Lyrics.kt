@@ -12,8 +12,10 @@ import android.os.VibratorManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -24,6 +26,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -33,6 +36,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -66,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
@@ -76,11 +81,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -92,6 +100,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.C
@@ -160,87 +169,77 @@ import kotlin.time.Duration.Companion.seconds
 private const val UPDATE_DELAY = 50L
 private const val MAX_UPDATE_DELAY = 500L
 
-// How long after a manual scroll settles the lyrics stay where they were put before re-centering
-private val AUTO_SCROLL_RESUME_DELAY = 2.5.seconds
+private const val SNAP_BACK_NEAR_MS = 600L
+private const val SNAP_BACK_FAR_MS = 5_000L
 
 // How much a synchronized lyrics line shrinks while it is being pressed, so a tap is visible
 private const val PRESSED_LINE_SCALE = 0.94f
 
-private val WIPE_FEATHER = 30.dp
-
-private data class WordCharRange(
-    val word: LyricWord,
-    val startOffset: Int,
-    val endOffset: Int
-)
-
-private fun TextLayoutResult.xOn(offset: Int, visualLine: Int): Float {
-    val lineStart = getLineStart(visualLine)
-    val lineEndVisible = getLineEnd(visualLine, visibleEnd = true)
-    val lineLeft = getLineLeft(visualLine)
-    val lineRight = getLineRight(visualLine)
-    val safeOffset = lineStart.coerceIn(0, (layoutInput.text.length - 1).coerceAtLeast(0))
-    val rtl = getParagraphDirection(safeOffset) == ResolvedTextDirection.Rtl
-
-    return when {
-        offset <= lineStart -> if (rtl) lineRight else lineLeft
-        offset >= lineEndVisible -> if (rtl) lineLeft else lineRight
-        else -> getHorizontalPosition(offset, true)
+private fun horizontalAt(
+    layout: TextLayoutResult,
+    chars: Float,
+    visualLine: Int,
+    spans: List<IntRange>,
+    inset: Float
+): Float {
+    val lineStart = layout.getLineStart(visualLine)
+    val lineEndVisible = layout.getLineEnd(visualLine, visibleEnd = true)
+    val word = spans.firstOrNull { chars >= it.first && chars < it.last + 1 }
+    if (word != null && word.first >= lineStart && word.last + 1 <= lineEndVisible) {
+        val from = layout.xAt(word.first, visualLine, inset)
+        val to = layout.xAt(word.last + 1, visualLine, inset)
+        val spanWidth = (word.last + 1 - word.first).coerceAtLeast(1)
+        return from + (to - from) * (chars - word.first) / spanWidth
     }
+    val textLen = layout.layoutInput.text.length
+    val index = chars.toInt().coerceIn(lineStart, layout.getLineEnd(visualLine, visibleEnd = false))
+    val here = layout.xAt(index, visualLine, inset)
+    val nextIdx = (index + 1).coerceAtMost(textLen)
+    val next = if (layout.getLineForOffset(nextIdx) != visualLine) {
+        val rtl = layout.getParagraphDirection(lineStart.coerceIn(0, (textLen - 1).coerceAtLeast(0))) ==
+            ResolvedTextDirection.Rtl
+        if (rtl) layout.getLineLeft(visualLine) + inset else layout.getLineRight(visualLine) + inset
+    } else {
+        layout.xAt(nextIdx, visualLine, inset)
+    }
+    return here + (next - here) * (chars - index)
 }
 
-private fun revealedChars(wordRanges: List<WordCharRange>, currentPos: Long): Float {
-    val activeIndex = wordRanges.indexOfLast { currentPos >= it.word.startMs }
-    if (activeIndex == -1) return 0f
-    val active = wordRanges[activeIndex]
-    if (currentPos >= active.word.endMs) return active.endOffset.toFloat()
-
-    val trimmedLen = active.word.text.trimEnd().length.coerceAtLeast(1)
-    val glyphEnd = (active.startOffset + trimmedLen).coerceAtMost(active.endOffset)
-    val duration = (active.word.endMs - active.word.startMs).coerceAtLeast(1L)
-    val progress = ((currentPos - active.word.startMs).toFloat() / duration).coerceIn(0f, 1f)
-    return active.startOffset + (glyphEnd - active.startOffset) * progress
-}
-
-private fun ContentDrawScope.sweepVisualLine(
+private fun ContentDrawScope.drawSweptVisualLine(
     layout: TextLayoutResult,
     visualLine: Int,
     revealedChars: Float,
+    spans: List<IntRange>,
     rtl: Boolean,
-    maxFeatherPx: Float
+    inset: Float
 ) {
-    val lineStart = layout.getLineStart(visualLine)
-    val lineLeft = layout.getLineLeft(visualLine)
-    val lineRight = layout.getLineRight(visualLine)
-    val textLen = layout.layoutInput.text.length
-    val cut = revealedChars < layout.getLineEnd(visualLine, visibleEnd = false)
+    val lineEndAll = layout.getLineEnd(visualLine, visibleEnd = false)
+    val lineLeft = layout.getLineLeft(visualLine) + inset
+    val lineRight = layout.getLineRight(visualLine) + inset
+    val cut = revealedChars < lineEndAll
     val charPos = if (cut) {
-        val base = revealedChars.toInt().coerceIn(lineStart, textLen)
-        val frac = (revealedChars - base).coerceIn(0f, 1f)
-        val x0 = layout.xOn(base, visualLine)
-        val x1 = layout.xOn((base + 1).coerceAtMost(textLen), visualLine)
-        (x0 + (x1 - x0) * frac).coerceIn(lineLeft, lineRight)
+        horizontalAt(layout, revealedChars, visualLine, spans, inset)
     } else {
         if (rtl) lineLeft else lineRight
-    }
+    }.coerceIn(lineLeft, lineRight)
 
     val featherPx = if (cut) {
-        minOf(maxFeatherPx, if (rtl) lineRight - charPos else charPos - lineLeft)
-    } else 0f
-    val lead = if (rtl) {
-        (charPos - featherPx).coerceAtLeast(lineLeft)
+        minOf(WIPE_FEATHER.toPx(), if (rtl) lineRight - charPos else charPos - lineLeft)
     } else {
-        (charPos + featherPx).coerceAtMost(lineRight)
+        0f
     }
+    val lead = if (rtl) (charPos - featherPx).coerceAtLeast(lineLeft) else (charPos + featherPx).coerceAtMost(lineRight)
     val (clipLeft, clipRight) = if (rtl) lead to lineRight else lineLeft to lead
     if (clipLeft >= clipRight) return
 
-    val top = layout.getLineTop(visualLine)
-    val bottom = layout.getLineBottom(visualLine)
-    clipRect(clipLeft, top, clipRight, bottom) {
-        this@sweepVisualLine.drawContent()
-    }
-
+    val pad = 4.dp.toPx()
+    val descenderPad = 1.dp.toPx()
+    val safeLeft = if (clipLeft <= lineLeft + 0.5f) clipLeft - pad else clipLeft
+    val safeRight = if (clipRight >= lineRight - 0.5f) clipRight + pad else clipRight
+    val top = layout.getLineTop(visualLine) + inset - if (visualLine == 0) pad else 0f
+    val bottomPad = if (visualLine == layout.lineCount - 1) pad else descenderPad
+    val bottom = layout.getLineBottom(visualLine) + inset + bottomPad
+    clipRect(safeLeft, top, safeRight, bottom) { this@drawSweptVisualLine.drawContent() }
     if (featherPx < 0.5f) return
     clipRect(top = top, bottom = bottom) {
         drawRect(
@@ -255,49 +254,99 @@ private fun ContentDrawScope.sweepVisualLine(
     }
 }
 
-private fun ContentDrawScope.sweepTo(layout: TextLayoutResult, revealedChars: Float) {
+private fun ContentDrawScope.drawSweptLine(
+    layout: TextLayoutResult,
+    revealedChars: Float,
+    spans: List<IntRange>,
+    inset: Float
+) {
     if (revealedChars <= 0f) return
-    if (revealedChars >= layout.layoutInput.text.length) {
+    val textLen = layout.layoutInput.text.length
+    if (revealedChars >= textLen) {
         drawContent()
         return
     }
-
-    val safeOffset = layout.getLineStart(0).coerceIn(0, (layout.layoutInput.text.length - 1).coerceAtLeast(0))
-    val rtl = layout.getParagraphDirection(safeOffset) == ResolvedTextDirection.Rtl
-    val maxFeatherPx = WIPE_FEATHER.toPx()
+    val offset = layout.getLineStart(0).coerceIn(0, (textLen - 1).coerceAtLeast(0))
+    val rtl = layout.getParagraphDirection(offset) == ResolvedTextDirection.Rtl
 
     for (visualLine in 0 until layout.lineCount) {
-        if (revealedChars <= layout.getLineStart(visualLine)) break
-        sweepVisualLine(layout, visualLine, revealedChars, rtl, maxFeatherPx)
+        if (revealedChars <= layout.getLineStart(visualLine)) return
+        drawSweptVisualLine(layout, visualLine, revealedChars, spans, rtl, inset)
+    }
+}
+
+private fun ContentDrawScope.sweepWordSlice(
+    layout: TextLayoutResult,
+    line: Int,
+    startX: Float,
+    endX: Float,
+    progress: Float,
+    activeInLine: Boolean,
+    inset: Float,
+    maxFeatherPx: Float
+) {
+    val factor = if (activeInLine) 1f else 0f
+    val wipeX = startX + (endX - startX) * (if (activeInLine) progress else 1f)
+    val dir = if (endX < startX) -1f else 1f
+    val featherPx = minOf(maxFeatherPx, kotlin.math.abs(wipeX - startX)) * factor
+    val lead = (wipeX + dir * featherPx).coerceIn(minOf(startX, endX), maxOf(startX, endX))
+    val clipLeft = minOf(startX, lead)
+    val clipRight = maxOf(startX, lead)
+    if (clipRight <= clipLeft) return
+
+    val top = layout.getLineTop(line) + inset
+    val bottom = layout.getLineBottom(line) + inset
+    val popScale = 1f + 0.05f * kotlin.math.sin(kotlin.math.PI * progress).toFloat() * factor
+
+    clipRect(clipLeft, top, clipRight, bottom) {
+        scale(scaleX = popScale, scaleY = popScale, pivot = Offset((startX + endX) / 2f, (top + bottom) / 2f)) {
+            this@sweepWordSlice.drawContent()
+        }
+        if (featherPx >= 0.5f) {
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    0f to Color.White,
+                    1f to Color.Transparent,
+                    startX = wipeX,
+                    endX = wipeX + dir * featherPx
+                ),
+                blendMode = BlendMode.DstIn
+            )
+        }
     }
 }
 
 private fun ContentDrawScope.drawPerWordWipe(
     layout: TextLayoutResult,
-    wordRanges: List<WordCharRange>,
-    currentPos: Long
+    motion: LyricLineMotion,
+    currentPos: Long,
+    inset: Float
 ) {
-    for (range in wordRanges) {
-        if (currentPos < range.word.startMs) continue
-        val startLine = layout.getLineForOffset(range.startOffset)
-        val endLine = layout.getLineForOffset((range.endOffset - 1).coerceAtLeast(range.startOffset))
-        val duration = (range.word.endMs - range.word.startMs).coerceAtLeast(1L)
-        val progress = ((currentPos - range.word.startMs).toFloat() / duration).coerceIn(0f, 1f)
-        val trimmedLen = range.word.text.trimEnd().length.coerceAtLeast(1)
-        val glyphEnd = (range.startOffset + trimmedLen).coerceAtMost(layout.layoutInput.text.length)
+    val maxFeatherPx = WIPE_FEATHER.toPx()
+    for (index in motion.words.indices) {
+        val word = motion.words[index]
+        val span = motion.wordSpans.getOrNull(index)
+        if (currentPos >= word.startMs && span != null && !span.isEmpty()) {
+            val startLine = layout.getLineForOffset(span.first)
+            val endLine = layout.getLineForOffset(span.last.coerceAtLeast(span.first))
+            val duration = (word.endMs - word.startMs).coerceAtLeast(1L)
+            val progress = ((currentPos - word.startMs).toFloat() / duration).coerceIn(0f, 1f)
+            val trimmedLen = word.text.trimEnd().length.coerceAtLeast(1)
+            val glyphEnd = (span.first + trimmedLen).coerceAtMost(layout.layoutInput.text.length)
 
-        for (l in startLine..endLine) {
-            val startX = if (l == startLine) layout.xOn(range.startOffset, l) else layout.getLineLeft(l)
-            val endX = if (l == endLine) layout.xOn(glyphEnd, l) else layout.getLineRight(l)
-            val wipeX = if (currentPos < range.word.endMs && l == endLine) {
-                startX + (endX - startX) * progress
-            } else endX
-            val clipLeft = minOf(startX, wipeX)
-            val clipRight = maxOf(startX, wipeX)
-            if (clipRight > clipLeft) {
-                clipRect(clipLeft, layout.getLineTop(l), clipRight, layout.getLineBottom(l)) {
-                    this@drawPerWordWipe.drawContent()
-                }
+            for (l in startLine..endLine) {
+                val startX = if (l == startLine) layout.xAt(span.first, l, inset) else layout.getLineLeft(l) + inset
+                val endX = if (l == endLine) layout.xAt(glyphEnd, l, inset) else layout.getLineRight(l) + inset
+                sweepWordSlice(
+                    layout = layout,
+                    line = l,
+                    startX = startX,
+                    endX = endX,
+                    progress = progress,
+                    activeInLine = currentPos < word.endMs && l == endLine,
+                    inset = inset,
+                    maxFeatherPx = maxFeatherPx
+                )
             }
         }
     }
@@ -310,24 +359,46 @@ private fun WordSyncedLyricLine(
     isPlaying: Boolean,
     textStyle: TextStyle,
     modifier: Modifier = Modifier,
+    isActive: Boolean = true,
     playbackSpeed: Float = 1f,
+    glow: Boolean = false,
+    rise: Boolean = glow,
+    roomDp: Dp = if (glow) GLOW_ROOM else 0.dp,
+    tailAlpha: Float = UNSUNG_ALPHA,
     contentAlignment: Alignment = Alignment.Center
 ) {
     val currentPositionProvider by rememberUpdatedState(positionProvider)
     val currentPlaybackSpeed by rememberUpdatedState(playbackSpeed)
     var position by remember(sentence) { mutableLongStateOf(positionProvider()) }
+    val motion = remember(sentence) { LyricLineMotion(sentence) }
+    val growth = remember(sentence) { CharGrowth() }
 
-    LaunchedEffect(isPlaying, sentence) {
-        if (!isPlaying) {
-            position = currentPositionProvider()
+    if (motion.words.isEmpty()) {
+        BasicText(
+            text = sentence.text,
+            style = textStyle.color(Color.White),
+            modifier = modifier
+        )
+        return
+    }
+
+    var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val minStartMs = remember(motion) { motion.words.minOf { it.startMs } }
+    val maxEndMs = remember(motion) { motion.words.maxOf { it.endMs } }
+
+    LaunchedEffect(isPlaying, sentence, isActive) {
+        val initialPos = currentPositionProvider()
+        val settling = !isActive && initialPos in minStartMs..(maxEndMs + 800L)
+        if (!isPlaying || (!isActive && !settling)) {
+            position = initialPos
             return@LaunchedEffect
         }
 
         var lastFrameMs = SystemClock.elapsedRealtime()
-        var currentPos = currentPositionProvider().toDouble()
+        var currentPos = initialPos.toDouble()
         position = currentPos.toLong()
 
-        while (true) {
+        while (isActive || currentPos <= maxEndMs + 800L) {
             withFrameMillis {
                 val now = SystemClock.elapsedRealtime()
                 val dt = (now - lastFrameMs).coerceAtLeast(0L)
@@ -346,39 +417,32 @@ private fun WordSyncedLyricLine(
             }
         }
     }
+    val glowAlpha by animateFloatAsState(
+        targetValue = if (glow) GLOW_ALPHA else 0f,
+        animationSpec = tween(durationMillis = 420),
+        label = "lyricGlow"
+    )
+    val roomModifier = if (roomDp > 0.dp) Modifier.padding(roomDp) else Modifier
 
-    val wordRanges = remember(sentence) {
-        val ranges = mutableListOf<WordCharRange>()
-        var searchIdx = 0
-        for (word in sentence.words) {
-            if (word.text.isEmpty()) continue
-            var start = sentence.text.indexOf(word.text, searchIdx)
-            if (start == -1) {
-                start = sentence.text.indexOf(word.text)
+    val riseModifier: (Modifier) -> Modifier = { inner ->
+        Modifier
+            .drawWithContent {
+                val measured = textLayoutResult
+                if (measured == null || !rise) {
+                    drawContent()
+                } else {
+                    val currentPos = if (isPlaying) position else positionProvider()
+                    drawRisenLine(
+                        layout = measured,
+                        motion = motion,
+                        positionMs = currentPos,
+                        inset = roomDp.toPx(),
+                        peak = WORD_RISE.toPx(),
+                        growth = growth
+                    )
+                }
             }
-            if (start != -1) {
-                val end = (start + word.text.length).coerceAtMost(sentence.text.length)
-                ranges.add(WordCharRange(word, start, end))
-                searchIdx = end
-            }
-        }
-        ranges
-    }
-
-    if (wordRanges.isEmpty()) {
-        BasicText(
-            text = sentence.text,
-            style = textStyle.color(Color.White),
-            modifier = modifier
-        )
-        return
-    }
-
-    var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
-    val minStartMs = remember(wordRanges) { wordRanges.minOf { it.word.startMs } }
-    val maxEndMs = remember(wordRanges) { wordRanges.maxOf { it.word.endMs } }
-    val isMonotonic = remember(wordRanges) {
-        wordRanges.zipWithNext().all { (a, b) -> a.word.startMs <= b.word.startMs }
+            .then(inner)
     }
 
     Box(
@@ -387,29 +451,67 @@ private fun WordSyncedLyricLine(
     ) {
         BasicText(
             text = sentence.text,
-            style = textStyle.color(Color.White.copy(alpha = 0.35f)),
-            onTextLayout = { textLayoutResult = it }
+            style = textStyle.color(Color.White.copy(alpha = tailAlpha)),
+            onTextLayout = { textLayoutResult = it },
+            modifier = riseModifier(roomModifier)
+        )
+
+        if (glowAlpha > 0.01f) BasicText(
+            text = sentence.text,
+            style = textStyle.color(Color.White),
+            modifier = Modifier
+                .graphicsLayer { alpha = glowAlpha }
+                .blur(GLOW_RADIUS, BlurredEdgeTreatment.Unbounded)
+                .then(roomModifier)
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    val measured = textLayoutResult ?: return@drawWithContent
+                    val currentPos = if (isPlaying) position else positionProvider()
+                    drawGlowGrown(
+                        layout = measured,
+                        motion = motion,
+                        positionMs = currentPos,
+                        inset = 0f,
+                        peak = WORD_RISE.toPx(),
+                        growth = growth
+                    )
+                }
         )
 
         BasicText(
             text = sentence.text,
             style = textStyle.color(Color.White),
-            modifier = Modifier
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    val layout = textLayoutResult
-                    val currentPos = if (isPlaying) position else positionProvider()
-                    if (layout == null || currentPos < minStartMs) return@drawWithContent
-                    if (currentPos >= maxEndMs) {
-                        drawContent()
-                        return@drawWithContent
+            modifier = riseModifier(
+                Modifier
+                    .graphicsLayer {
+                        compositingStrategy = if (isActive) {
+                            CompositingStrategy.Offscreen
+                        } else {
+                            CompositingStrategy.Auto
+                        }
                     }
-                    if (isMonotonic) {
-                        sweepTo(layout, revealedChars(wordRanges, currentPos))
-                    } else {
-                        drawPerWordWipe(layout, wordRanges, currentPos)
+                    .then(roomModifier)
+                    .drawWithContent {
+                        val layout = textLayoutResult
+                        val currentPos = if (isPlaying) position else positionProvider()
+                        if (layout == null || currentPos < minStartMs) return@drawWithContent
+                        if (!isActive && currentPos >= maxEndMs) return@drawWithContent
+                        if (currentPos >= maxEndMs) {
+                            drawContent()
+                            return@drawWithContent
+                        }
+                        if (motion.isMonotonic) {
+                            drawSweptLine(
+                                layout = layout,
+                                revealedChars = motion.revealedChars(currentPos),
+                                spans = motion.wordSpans,
+                                inset = 0f
+                            )
+                        } else {
+                            drawPerWordWipe(layout, motion, currentPos, 0f)
+                        }
                     }
-                }
+            )
         )
     }
 }
@@ -445,7 +547,8 @@ fun Lyrics(
     showControls: Boolean = true,
     fullScreen: Boolean = false,
     onToggleControls: (() -> Unit)? = null,
-    onShowControls: (() -> Unit)? = null
+    onShowControls: (() -> Unit)? = null,
+    onHideControls: (() -> Unit)? = null
 ) = AnimatedVisibility(
     visible = isDisplayed,
     enter = fadeIn(),
@@ -809,9 +912,21 @@ fun Lyrics(
                     derivedStateOf { dragged || (lazyListState.isScrollInProgress && !scrollInCode) }
                 }
                 var autoScroll by remember(synchronizedLyrics) { mutableStateOf(true) }
+                val controlsOnScroll = rememberLyricsControlsOnScroll(
+                    onReveal = onShowControls,
+                    onHide = onHideControls
+                )
 
-                LaunchedEffect(dragged) {
-                    if (fullScreen && dragged) onShowControls?.invoke()
+                val activeIndex = synchronizedLyrics?.index ?: 0
+                val activeTargetIndex = if (fullScreen) {
+                    activeIndex.coerceIn(0, (synchronizedLyrics?.sentences?.lastIndex ?: 0).coerceAtLeast(0))
+                } else {
+                    (activeIndex + 1).coerceIn(0, synchronizedLyrics?.sentences?.size ?: 0)
+                }
+                val activeOnScreen by remember(lazyListState, activeTargetIndex) {
+                    derivedStateOf {
+                        lazyListState.layoutInfo.visibleItemsInfo.any { it.index == activeTargetIndex }
+                    }
                 }
 
                 LaunchedEffect(isPlaying) {
@@ -820,11 +935,11 @@ fun Lyrics(
                     }
                 }
 
-                LaunchedEffect(isManualScrolling, isPlaying) {
+                LaunchedEffect(isManualScrolling, isPlaying, activeOnScreen) {
                     if (isManualScrolling) {
                         autoScroll = false
                     } else if (!autoScroll && isPlaying) {
-                        delay(AUTO_SCROLL_RESUME_DELAY)
+                        delay(if (activeOnScreen) SNAP_BACK_NEAR_MS else SNAP_BACK_FAR_MS)
                         autoScroll = true
                     }
                 }
@@ -848,6 +963,9 @@ fun Lyrics(
                     }
                 }
 
+                var lastSyncedIndex by remember(synchronizedLyrics) { mutableIntStateOf(-1) }
+                var lastSeekTrigger by remember(synchronizedLyrics) { mutableIntStateOf(0) }
+
                 LaunchedEffect(
                     synchronizedLyrics,
                     synchronizedLyrics?.index,
@@ -860,17 +978,46 @@ fun Lyrics(
                     if (!autoScroll || isManualScrolling) return@LaunchedEffect
                     val currentSynchronizedLyrics = synchronizedLyrics ?: return@LaunchedEffect
                     val centerOffset = with(density) {
-                        if (fullScreen) (-animatedHeight * 0.18f).roundToPx()
-                        else (-animatedHeight / 3).roundToPx()
+                        if (fullScreen) 0 else (-animatedHeight / 3).roundToPx()
+                    }
+                    val targetIndex = if (fullScreen) {
+                        currentSynchronizedLyrics.index
+                            .coerceIn(0, currentSynchronizedLyrics.sentences.lastIndex.coerceAtLeast(0))
+                    } else {
+                        (currentSynchronizedLyrics.index + 1)
+                            .coerceIn(0, currentSynchronizedLyrics.sentences.size)
+                    }
+                    val shouldAnimate = lastSyncedIndex != -1 && (
+                        lastSyncedIndex != currentSynchronizedLyrics.index ||
+                            lastSeekTrigger != seekTrigger
+                        )
+                    lastSyncedIndex = currentSynchronizedLyrics.index
+                    lastSeekTrigger = seekTrigger
+
+                    val visible = if (fullScreen) {
+                        lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+                    } else {
+                        null
                     }
 
                     scrollInCode = true
                     try {
-                        lazyListState.animateScrollToItem(
-                            index = (currentSynchronizedLyrics.index + 1)
-                                .coerceIn(0, currentSynchronizedLyrics.sentences.size),
-                            scrollOffset = centerOffset
-                        )
+                        when {
+                            !shouldAnimate -> lazyListState.scrollToItem(
+                                index = targetIndex,
+                                scrollOffset = centerOffset
+                            )
+
+                            visible != null -> lazyListState.animateScrollBy(
+                                value = visible.offset.toFloat(),
+                                animationSpec = tween(durationMillis = LYRIC_SETTLE_MS, easing = LYRIC_EASING)
+                            )
+
+                            else -> lazyListState.animateScrollToItem(
+                                index = targetIndex,
+                                scrollOffset = centerOffset
+                            )
+                        }
                     } finally {
                         scrollInCode = false
                     }
@@ -882,20 +1029,27 @@ fun Lyrics(
                     textAlign = TextAlign.Start
                 ) else typography.xs.center.medium
 
+                val lineRoom = if (fullScreen) GLOW_ROOM else 0.dp
+
                 if (synchronizedLyrics != null) LazyColumn(
                     state = lazyListState,
                     horizontalAlignment = if (fullScreen) Alignment.Start else Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
+                    contentPadding = if (fullScreen) PaddingValues(
+                        top = 56.dp - lineRoom,
+                        bottom = maxHeight * 0.8f,
+                        start = 24.dp - lineRoom,
+                        end = 24.dp - lineRoom
+                    ) else PaddingValues(horizontal = 48.dp),
                     modifier = Modifier
-                        .verticalFadingEdge()
+                        .let {
+                            if (fullScreen) it.nestedScroll(controlsOnScroll).lyricsFadingEdges(48.dp)
+                            else it.verticalFadingEdge()
+                        }
                         .fillMaxWidth()
                 ) {
-                    item(key = "header", contentType = 0) {
-                        Spacer(
-                            modifier = Modifier.height(
-                                if (fullScreen) maxHeight * 0.2f else maxHeight * 0.35f
-                            )
-                        )
+                    if (!fullScreen) item(key = "header", contentType = 0) {
+                        Spacer(modifier = Modifier.height(maxHeight * 0.35f))
                     }
                     itemsIndexed(
                         items = synchronizedLyrics.sentences
@@ -903,32 +1057,61 @@ fun Lyrics(
                         val interactionSource = remember { MutableInteractionSource() }
                         val pressed by interactionSource.collectIsPressedAsState()
                         val isCurrentLine = index == synchronizedLyrics.index
+                        val step = kotlin.math.abs(index - synchronizedLyrics.index)
+                            .coerceAtMost(LINE_FALLOFF_ALPHA.lastIndex)
+                        val isSung = index < synchronizedLyrics.index
 
+                        val lineAlpha by animateFloatAsState(
+                            targetValue = when {
+                                pressed || isCurrentLine -> 1f
+                                fullScreen -> LINE_FALLOFF_ALPHA[step]
+                                else -> 1f
+                            },
+                            animationSpec = tween(
+                                durationMillis = LYRIC_SETTLE_MS,
+                                easing = LYRIC_EASING
+                            ),
+                            label = ""
+                        )
+                        val tailAlpha by animateFloatAsState(
+                            targetValue = if (fullScreen && isSung) 1f else UNSUNG_ALPHA,
+                            label = ""
+                        )
                         val color by animateColorAsState(
                             when {
                                 pressed || isCurrentLine -> Color.White
-                                fullScreen -> Color.White.copy(alpha = 0.35f)
+                                fullScreen -> Color.White.copy(alpha = if (isSung) 1f else UNSUNG_ALPHA)
                                 else -> colorPalette.textDisabled
-                            }
+                            },
+                            animationSpec = tween(
+                                durationMillis = LYRIC_SETTLE_MS,
+                                easing = LYRIC_EASING
+                            )
                         )
                         val scale by animateFloatAsState(
                             targetValue = when {
                                 pressed -> PRESSED_LINE_SCALE
-                                fullScreen && !isCurrentLine -> 0.98f
+                                fullScreen && !isCurrentLine -> INACTIVE_SCALE
                                 else -> 1f
                             },
+                            animationSpec = tween(
+                                durationMillis = if (pressed) 120 else LYRIC_SETTLE_MS,
+                                easing = LYRIC_EASING
+                            ),
                             label = ""
                         )
                         val blurRadius by animateDpAsState(
                             targetValue = if (!fullScreen || isCurrentLine || dragged) 0.dp
-                            else (kotlin.math.abs(index - synchronizedLyrics.index) * 0.75f)
-                                .coerceAtMost(2.5f).dp,
+                            else LINE_FALLOFF_BLUR[step.coerceAtMost(LINE_FALLOFF_BLUR.lastIndex)],
+                            animationSpec = tween(
+                                durationMillis = LYRIC_SETTLE_MS,
+                                easing = LYRIC_EASING
+                            ),
                             label = ""
                         )
 
                         val lineModifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = if (fullScreen) 24.dp else 48.dp)
                             .clickable(
                                 interactionSource = interactionSource,
                                 indication = ripple(),
@@ -945,13 +1128,28 @@ fun Lyrics(
                             .graphicsLayer {
                                 scaleX = scale
                                 scaleY = scale
-                                if (fullScreen) transformOrigin = TransformOrigin(0f, 0.5f)
+                                if (fullScreen) {
+                                    alpha = lineAlpha
+                                    transformOrigin = TransformOrigin(0f, 0.5f)
+                                }
                             }
-                            .then(if (blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier)
-                            .padding(vertical = if (fullScreen) 12.dp else 4.dp)
+                            .then(
+                                if (blurRadius > 0.dp) Modifier.blur(blurRadius, BlurredEdgeTreatment.Unbounded)
+                                else Modifier
+                            )
+                            .padding(vertical = if (fullScreen) 12.dp - lineRoom else 4.dp)
+
+                        val nonWordModifier = if (lineRoom > 0.dp) lineModifier.padding(lineRoom) else lineModifier
+
+                        val split = remember(sentence) { sentence.splitBackgroundVocal() }
+                        val leadSentence = split.lead
+                        val backingSentence = split.background
+                        val useWordSync = leadSentence.isWordSynced &&
+                            isWordSyncedEnabled &&
+                            (fullScreen || isCurrentLine)
 
                         if (sentence.text.isBlank()) Box(
-                            modifier = lineModifier,
+                            modifier = nonWordModifier,
                             contentAlignment = if (fullScreen) Alignment.CenterStart else Alignment.Center
                         ) {
                             Image(
@@ -964,26 +1162,148 @@ fun Lyrics(
                                 modifier = if (fullScreen) Modifier.size(28.dp)
                                 else Modifier.height(typography.xs.fontSize.dp)
                             )
-                        } else if (isCurrentLine && sentence.isWordSynced && isWordSyncedEnabled) WordSyncedLyricLine(
-                            sentence = sentence,
-                            positionProvider = synchronizedLyrics.positionProvider,
-                            isPlaying = isPlaying,
-                            textStyle = lyricStyle,
-                            modifier = lineModifier,
-                            playbackSpeed = binder?.player?.playbackParameters?.speed ?: 1f,
-                            contentAlignment = if (fullScreen) Alignment.CenterStart else Alignment.Center
-                        ) else BasicText(
-                            text = sentence.text,
-                            style = lyricStyle.color(color),
-                            modifier = lineModifier
-                        )
-                    }
-                    item(key = "footer", contentType = 0) {
-                        Spacer(
-                            modifier = Modifier.height(
-                                if (fullScreen) maxHeight * 0.65f else maxHeight * 0.55f
+                        } else if (backingSentence == null) {
+                            if (useWordSync) WordSyncedLyricLine(
+                                sentence = leadSentence,
+                                positionProvider = synchronizedLyrics.positionProvider,
+                                isPlaying = isPlaying,
+                                textStyle = lyricStyle,
+                                modifier = lineModifier,
+                                isActive = isCurrentLine,
+                                playbackSpeed = binder?.player?.playbackParameters?.speed ?: 1f,
+                                glow = fullScreen && isCurrentLine,
+                                rise = fullScreen,
+                                roomDp = lineRoom,
+                                tailAlpha = if (fullScreen) tailAlpha else 0.35f,
+                                contentAlignment = if (fullScreen) Alignment.CenterStart else Alignment.Center
+                            ) else BasicText(
+                                text = leadSentence.text,
+                                style = lyricStyle.color(color).let { style ->
+                                    if (fullScreen && isCurrentLine) style.copy(
+                                        shadow = Shadow(
+                                            color = Color.White.copy(alpha = 0.25f),
+                                            blurRadius = 16f
+                                        )
+                                    ) else style
+                                },
+                                modifier = nonWordModifier
                             )
-                        )
+                        } else {
+                            var backingVisible by remember(backingSentence) { mutableStateOf(false) }
+                            if (backingSentence.isWordSynced && isWordSyncedEnabled) {
+                                LaunchedEffect(isCurrentLine, isPlaying, backingSentence) {
+                                    val openAt = backingSentence.startMs - BACKING_LEAD_MS
+                                    val closeAt = backingSentence.endMs
+                                    val initialNow = synchronizedLyrics.positionProvider()
+                                    if (!isCurrentLine && initialNow !in openAt until closeAt) {
+                                        backingVisible = false
+                                        return@LaunchedEffect
+                                    }
+                                    val speed = (binder?.player?.playbackParameters?.speed ?: 1f).coerceAtLeast(0.1f)
+                                    while (true) {
+                                        val now = synchronizedLyrics.positionProvider()
+                                        backingVisible = now in openAt until closeAt
+                                        if (!isPlaying || now >= closeAt || (!isCurrentLine && now < openAt)) break
+                                        val target = if (now < openAt) openAt else closeAt
+                                        delay(((target - now) / speed).toLong().coerceIn(16L, 250L))
+                                    }
+                                }
+                            } else {
+                                backingVisible = isCurrentLine
+                            }
+
+                            val backingOpen = animateFloatAsState(
+                                targetValue = if (backingVisible) 1f else 0f,
+                                animationSpec = if (backingVisible) tween(
+                                    durationMillis = BACKING_OPEN_MS,
+                                    easing = LYRIC_EASING
+                                ) else tween(
+                                    durationMillis = BACKING_CLOSE_MS,
+                                    delayMillis = if (isSung) LYRIC_SETTLE_MS else 0,
+                                    easing = FastOutSlowInEasing
+                                ),
+                                label = "backingOpen"
+                            )
+                            val backingStyle = if (fullScreen) lyricStyle.copy(
+                                fontSize = BACKING_FONT_SIZE,
+                                lineHeight = BACKING_LINE_HEIGHT
+                            ) else lyricStyle.copy(
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp
+                            )
+                            val itemAlignment = if (fullScreen) Alignment.CenterStart else Alignment.Center
+                            val backingUseWordSync = backingSentence.isWordSynced &&
+                                isWordSyncedEnabled &&
+                                (fullScreen || isCurrentLine || backingVisible)
+
+                            Column(modifier = lineModifier) {
+                                if (useWordSync) WordSyncedLyricLine(
+                                    sentence = leadSentence,
+                                    positionProvider = synchronizedLyrics.positionProvider,
+                                    isPlaying = isPlaying,
+                                    textStyle = lyricStyle,
+                                    isActive = isCurrentLine,
+                                    playbackSpeed = binder?.player?.playbackParameters?.speed ?: 1f,
+                                    glow = fullScreen && isCurrentLine,
+                                    rise = fullScreen,
+                                    roomDp = lineRoom,
+                                    tailAlpha = if (fullScreen) tailAlpha else 0.35f,
+                                    contentAlignment = itemAlignment,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) else BasicText(
+                                    text = leadSentence.text,
+                                    style = lyricStyle.color(color).let { style ->
+                                        if (fullScreen && isCurrentLine) style.copy(
+                                            shadow = Shadow(
+                                                color = Color.White.copy(alpha = 0.25f),
+                                                blurRadius = 16f
+                                            )
+                                        ) else style
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .let { if (lineRoom > 0.dp) it.padding(lineRoom) else it }
+                                )
+
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .revealBacking(
+                                            progress = backingOpen,
+                                            transformOriginX = if (fullScreen) 0f else 0.5f
+                                        )
+                                        .let {
+                                            if (lineRoom > 0.dp) it.padding(
+                                                start = lineRoom,
+                                                end = lineRoom,
+                                                bottom = lineRoom
+                                            ) else it.padding(top = 2.dp)
+                                        }
+                                        .graphicsLayer { alpha = BACKING_ALPHA }
+                                ) {
+                                    if (backingUseWordSync) WordSyncedLyricLine(
+                                        sentence = backingSentence,
+                                        positionProvider = synchronizedLyrics.positionProvider,
+                                        isPlaying = isPlaying,
+                                        textStyle = backingStyle,
+                                        isActive = isCurrentLine || backingVisible,
+                                        playbackSpeed = binder?.player?.playbackParameters?.speed ?: 1f,
+                                        glow = false,
+                                        roomDp = 0.dp,
+                                        tailAlpha = if (fullScreen) tailAlpha else 0.35f,
+                                        contentAlignment = itemAlignment,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) else BasicText(
+                                        text = backingSentence.text,
+                                        style = backingStyle.color(color),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (!fullScreen) item(key = "footer", contentType = 0) {
+                        Spacer(modifier = Modifier.height(maxHeight * 0.55f))
                     }
                 }
             } else BasicText(
@@ -991,7 +1311,10 @@ fun Lyrics(
                 style = if (fullScreen) typography.l.bold.color(Color.White.copy(alpha = 0.9f))
                 else typography.xs.center.medium.color(colorPalette.onOverlay),
                 modifier = Modifier
-                    .verticalFadingEdge()
+                    .let {
+                        if (fullScreen) it.lyricsFadingEdges(48.dp)
+                        else it.verticalFadingEdge()
+                    }
                     .verticalScroll(rememberScrollState())
                     .fillMaxWidth()
                     .padding(vertical = maxHeight / 4, horizontal = 28.dp)
