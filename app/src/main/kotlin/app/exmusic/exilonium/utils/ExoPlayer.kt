@@ -170,6 +170,7 @@ class RetryingDataSourceFactory(
                         throw ex
                     }
 
+                    runCatching { parent.close() }.let { }
                     val time = if (exponential) 1000L * 2.0.pow(retries).toLong() else 2500L
                     Log.d(TAG, "Retry policy accepted retry, sleeping for $time milliseconds")
                     Thread.sleep(time)
