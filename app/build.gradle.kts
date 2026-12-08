@@ -281,4 +281,5 @@ dependencies {
     implementation(projects.providers.translate)
     implementation(projects.core.data)
     implementation(projects.core.ui)
+    implementation(projects.zemerCipher)
 }

@@ -399,7 +399,7 @@
     <string name="stream_source_youtube_music_description">Asks the YouTube Music API directly. Fastest, and needs no extra runtime.</string>
     <string name="stream_source_yt_dlp">yt-dlp</string>
     <string name="stream_source_yt_dlp_description">Resolves through the bundled yt-dlp. Slower to start, but copes with more songs.</string>
-    <string name="stream_source_youtube_music_with_fallback">YouTube Music, then yt-dlp</string>
+    <string name="stream_source_youtube_music_with_fallback">Default</string>
     <string name="stream_source_youtube_music_with_fallback_description">Asks YouTube Music first and falls back to yt-dlp when it cannot resolve a song.</string>
     <string name="copied_to_clipboard">Copied to clipboard</string>
     <plurals name="format_reset_blacklist_description">

@@ -30,6 +30,7 @@ plugins {
 rootProject.name = "exmusic"
 
 include(":app")
+include(":zemer-cipher")
 include(":core:data")
 include(":core:material-compat")
 include(":core:ui")

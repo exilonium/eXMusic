@@ -78,6 +78,7 @@ import app.exmusic.core.ui.utils.isAtLeastAndroid8
 import app.exmusic.core.ui.utils.isAtLeastAndroid9
 import app.exmusic.core.ui.utils.songBundle
 import app.exmusic.core.ui.utils.streamVolumeFlow
+import app.exmusic.exilonium.BuildConfig
 import app.exmusic.exilonium.Database
 import app.exmusic.exilonium.Dependencies
 import app.exmusic.exilonium.MainActivity
@@ -123,6 +124,8 @@ import app.exmusic.exilonium.utils.timer
 import app.exmusic.exilonium.utils.toast
 import app.exmusic.providers.innertube.Innertube
 import app.exmusic.providers.innertube.InvalidHttpCodeException
+import app.exmusic.providers.innertube.PlayerJs
+import app.exmusic.providers.innertube.VisitorData
 import app.exmusic.providers.innertube.models.NavigationEndpoint
 import app.exmusic.providers.innertube.models.bodies.PlayerBody
 import app.exmusic.providers.innertube.models.bodies.SearchBody
@@ -141,6 +144,9 @@ import app.exmusic.providers.sponsorblock.SponsorBlock
 import app.exmusic.providers.sponsorblock.models.Action
 import app.exmusic.providers.sponsorblock.models.Category
 import app.exmusic.providers.sponsorblock.requests.segments
+import com.zemer.cipher.CipherDeobfuscator
+import com.zemer.cipher.ZemerCipher
+import com.zemer.cipher.potoken.PoTokenGenerator
 import io.ktor.client.plugins.ClientRequestException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -425,6 +431,11 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         if (PlayerPreferences.streamSource.useYouTubeDl) coroutineScope.launch {
             delay(5_000L)
             Dependencies.warmUpYouTubeDl()
+        }
+
+        if (PlayerPreferences.streamSource.useYouTubeMusic) coroutineScope.launch {
+            ensureZemerCipherInitialized(this@PlayerService)
+            runCatching { CipherDeobfuscator.prewarm() }.let { }
         }
 
         preferenceUpdaterJob = coroutineScope.launch {
@@ -1570,40 +1581,144 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             else -> UnplayableException(this)
         }
 
+        @Volatile
+        private var zemerCipherInitialized = false
+
+        private fun ensureZemerCipherInitialized(context: Context) {
+            if (zemerCipherInitialized) return
+            synchronized(this) {
+                if (zemerCipherInitialized) return
+                ZemerCipher.initialize(
+                    context = context.applicationContext,
+                    debugLogging = BuildConfig.DEBUG
+                )
+                zemerCipherInitialized = true
+            }
+        }
+
         /**
-         * Resolves a stream according to [source], falling back to yt-dlp when YouTube Music could
-         * not produce a playable URL and the user allows it.
+         * Resolves a stream according to [source], falling back to Zemer Cipher or yt-dlp when
+         * YouTube Music could not produce a playable URL and the user allows it.
          */
         private fun resolveStream(
+            context: Context,
             mediaId: String,
             source: PlayerPreferences.StreamSource
         ): ResolvedStream {
-            var youTubeMusicError: Throwable? = null
+            var lastError: Throwable? = null
 
             // Read before resolving: the attempt below raises the gate itself, and what matters
             // here is whether an earlier song had already run into it
             val wasGated = BotGate.isUp
 
-            if (source.useYouTubeMusic) runCatching {
-                resolveFromYouTubeMusic(mediaId)
-            }.onSuccess { return it }.onFailure {
-                it.printStackTrace()
-                youTubeMusicError = it
+            if (source.useYouTubeMusic) {
+                runCatching {
+                    resolveFromYouTubeMusic(mediaId)
+                }.onSuccess { return it }.onFailure {
+                    it.printStackTrace()
+                    lastError = it
+                }
+
+                runCatching {
+                    resolveFromZemerCipher(context, mediaId)
+                }.onSuccess { return it }.onFailure { error ->
+                    error.printStackTrace()
+                    lastError?.let(error::addSuppressed)
+                    lastError = error
+                }
             }
 
-            if (!source.useYouTubeDl) throw youTubeMusicError ?: UnplayableException()
+            if (!source.useYouTubeDl) throw lastError ?: UnplayableException()
 
             // yt-dlp asks the same endpoint the same way, so while the bot check is up it spends
             // several seconds of Python to arrive at the same refusal. Once one song has proved the
             // gate is closed, the rest of the queue skips straight past it.
-            youTubeMusicError?.let { if (wasGated && it.isBotCheck) throw it }
+            lastError?.let { if (wasGated && it.isBotCheck) throw it }
 
             return runCatching {
                 resolveFromYouTubeDl(mediaId)
             }.getOrElse { youTubeDlError ->
-                youTubeMusicError?.let(youTubeDlError::addSuppressed)
+                lastError?.let(youTubeDlError::addSuppressed)
                 throw youTubeDlError
             }
+        }
+
+        private fun fetchZemerPlayerResponse(
+            webContext: app.exmusic.providers.innertube.models.Context,
+            mediaId: String,
+            sts: String?
+        ): app.exmusic.providers.innertube.models.PlayerResponse {
+            val response = runBlocking(Dispatchers.IO) {
+                Innertube.player(
+                    body = PlayerBody(
+                        context = webContext,
+                        videoId = mediaId,
+                        playbackContext = sts?.let {
+                            PlayerBody.PlaybackContext(
+                                PlayerBody.PlaybackContext.ContentPlaybackContext(signatureTimestamp = it)
+                            )
+                        }
+                    ),
+                    checkIsValid = false,
+                    contexts = listOf(webContext)
+                )
+            }?.getOrElse { throw it.asPlaybackException() } ?: throw UnplayableException()
+
+            when (val status = response.playabilityStatus?.status) {
+                "OK" -> Unit
+                "LOGIN_REQUIRED" -> throw LoginRequiredException(null)
+                "UNPLAYABLE" -> throw UnplayableException(null)
+                else -> throw UnplayableException(PlaybackStatusException(status, response.playabilityStatus?.reason))
+            }
+
+            return response
+        }
+
+        private fun resolveFromZemerCipher(context: Context, mediaId: String): ResolvedStream {
+            ensureZemerCipherInitialized(context)
+
+            val webContext = app.exmusic.providers.innertube.models.Context.DefaultWeb
+            val (sts, poToken) = runBlocking(Dispatchers.IO) {
+                val timestamp = CipherDeobfuscator.signatureTimestamp()?.toString()
+                    ?: PlayerJs.signatureTimestamp()
+                val pot = runCatching {
+                    PoTokenGenerator().getWebClientPoToken(mediaId, VisitorData.peek())
+                }.getOrNull()
+                timestamp to pot
+            }
+
+            val response = fetchZemerPlayerResponse(webContext, mediaId, sts)
+
+            val streamingData = response.streamingData ?: throw UnplayableException()
+            val format = streamingData.highestQualityFormat ?: throw UnplayableException()
+            val resolvedUrl = runBlocking(Dispatchers.IO) {
+                val baseUrl = format.signatureCipher
+                    ?.let { CipherDeobfuscator.deobfuscateStreamUrl(it, mediaId) }
+                    ?: format.url
+                    ?: throw UnplayableException()
+                CipherDeobfuscator.transformNParamInUrl(baseUrl)
+            }
+
+            val uri = resolvedUrl.toUri().buildUpon().apply {
+                response.cpn?.let { appendQueryParameter("cpn", it) }
+                poToken?.streamingDataPoToken?.let { appendQueryParameter("pot", it) }
+            }.build()
+
+            return ResolvedStream(
+                uri = uri,
+                contentLength = format.contentLength,
+                itag = format.itag,
+                mimeType = format.mimeType,
+                bitrate = format.bitrate,
+                loudnessDb = response.playerConfig?.audioConfig?.normalizedLoudnessDb,
+                lastModified = format.lastModified,
+                approxDurationMs = format.approxDurationMs,
+                validUntil = streamingData.expiresInSeconds
+                    ?.seconds
+                    ?.let { Clock.System.now() + it },
+                headers = webContext.client.streamHeaders,
+                clientKey = webContext.client.id
+            )
         }
 
         private fun resolveFromYouTubeMusic(mediaId: String): ResolvedStream {
@@ -1742,6 +1857,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                         .ranged(cachedUri.meta)
                 } ?: run {
                     val stream = resolveStream(
+                        context = context,
                         mediaId = mediaId,
                         source = PlayerPreferences.streamSource
                     )

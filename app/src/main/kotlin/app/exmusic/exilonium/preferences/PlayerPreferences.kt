@@ -74,6 +74,14 @@ object PlayerPreferences : GlobalPreferencesHolder() {
         val displayName: @Composable () -> String,
         val description: @Composable () -> String
     ) {
+        YouTubeMusicWithFallback(
+            useYouTubeMusic = true,
+            useYouTubeDl = true,
+            displayName = { stringResource(R.string.stream_source_youtube_music_with_fallback) },
+            description = {
+                stringResource(R.string.stream_source_youtube_music_with_fallback_description)
+            }
+        ),
         YouTubeMusic(
             useYouTubeMusic = true,
             useYouTubeDl = false,
@@ -85,14 +93,6 @@ object PlayerPreferences : GlobalPreferencesHolder() {
             useYouTubeDl = true,
             displayName = { stringResource(R.string.stream_source_yt_dlp) },
             description = { stringResource(R.string.stream_source_yt_dlp_description) }
-        ),
-        YouTubeMusicWithFallback(
-            useYouTubeMusic = true,
-            useYouTubeDl = true,
-            displayName = { stringResource(R.string.stream_source_youtube_music_with_fallback) },
-            description = {
-                stringResource(R.string.stream_source_youtube_music_with_fallback_description)
-            }
         )
     }
 
