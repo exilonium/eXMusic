@@ -12,8 +12,11 @@ import java.net.URL
 import java.net.URLEncoder
 
 object LyricsPlus {
-    private val pRegex = """<p\s+begin="([^"]+)"\s+end="([^"]+)"[^>]*>(.*?)</p>"""
+    private val pRegex = """<p\b([^>]*)>(.*?)</p>"""
         .toRegex(RegexOption.DOT_MATCHES_ALL)
+    private val beginRegex = """begin="([^"]+)"""".toRegex()
+    private val endRegex = """end="([^"]+)"""".toRegex()
+    private val agentRegex = """(?:ttm:)?agent=["']([^"']+)["']""".toRegex()
     private val spanRegex = """<span\s+begin="([^"]+)"\s+end="([^"]+)"[^>]*>([^<]*)</span>([^<]*)"""
         .toRegex()
 
@@ -84,12 +87,16 @@ object LyricsPlus {
                     )
                 }
             }
+            val agent = item.optJSONObject("element")?.optString("singer")?.takeIf { it.isNotBlank() }
+                ?: item.optString("agent").takeIf { it.isNotBlank() }
+                ?: item.optString("singer").takeIf { it.isNotBlank() }
             outLines.put(
                 JSONObject().apply {
                     put("text", text)
                     put("start_time", time / 1000.0)
                     put("end_time", (time + dur) / 1000.0)
                     put("syllabus", outSyl)
+                    if (agent != null) put("agent", agent)
                 }
             )
         }
@@ -231,48 +238,46 @@ object LyricsPlus {
         }
     }
 
+    private fun parseTtmlLine(attrs: String, inner: String): JSONObject? {
+        val beginStr = beginRegex.find(attrs)?.groupValues?.get(1) ?: return null
+        val endStr = endRegex.find(attrs)?.groupValues?.get(1) ?: return null
+        val agent = agentRegex.find(attrs)?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
+        val pBegin = parseTimeMs(beginStr) / 1000.0
+        val pEnd = parseTimeMs(endStr) / 1000.0
+        val outSyl = JSONArray()
+        val textBuilder = StringBuilder()
+
+        for (sm in spanRegex.findAll(inner)) {
+            val (sBeginStr, sEndStr, sText, sTail) = sm.destructured
+            val word = sText + sTail
+            textBuilder.append(word)
+            outSyl.put(
+                JSONObject().apply {
+                    put("text", word)
+                    put("start_time", parseTimeMs(sBeginStr) / 1000.0)
+                    put("end_time", parseTimeMs(sEndStr) / 1000.0)
+                }
+            )
+        }
+
+        val lineText = if (outSyl.length() > 0) textBuilder.toString()
+        else inner.replace("<[^>]*>".toRegex(), "").trim()
+        if (lineText.isBlank()) return null
+
+        return JSONObject().apply {
+            put("text", lineText)
+            put("start_time", pBegin)
+            put("end_time", if (pEnd > pBegin) pEnd else pBegin + 3.0)
+            put("syllabus", outSyl)
+            if (agent != null) put("agent", agent)
+        }
+    }
+
     private fun parseTtml(ttml: String): String? {
-        val pMatches = pRegex.findAll(ttml).toList()
-        if (pMatches.isEmpty()) return null
-
         val outLines = JSONArray()
-        for (pm in pMatches) {
-            val (beginStr, endStr, inner) = pm.destructured
-            val pBegin = parseTimeMs(beginStr) / 1000.0
-            val pEnd = parseTimeMs(endStr) / 1000.0
-            val spanMatches = spanRegex.findAll(inner).toList()
-            val outSyl = JSONArray()
-            val textBuilder = StringBuilder()
-
-            for (sm in spanMatches) {
-                val (sBeginStr, sEndStr, sText, sTail) = sm.destructured
-                val word = sText + sTail
-                textBuilder.append(word)
-                outSyl.put(
-                    JSONObject().apply {
-                        put("text", word)
-                        put("start_time", parseTimeMs(sBeginStr) / 1000.0)
-                        put("end_time", parseTimeMs(sEndStr) / 1000.0)
-                    }
-                )
-            }
-
-            val lineText = if (outSyl.length() > 0) {
-                textBuilder.toString()
-            } else {
-                inner.replace("<[^>]*>".toRegex(), "").trim()
-            }
-
-            if (lineText.isNotBlank()) {
-                outLines.put(
-                    JSONObject().apply {
-                        put("text", lineText)
-                        put("start_time", pBegin)
-                        put("end_time", if (pEnd > pBegin) pEnd else pBegin + 3.0)
-                        put("syllabus", outSyl)
-                    }
-                )
-            }
+        for (pm in pRegex.findAll(ttml)) {
+            val (attrs, inner) = pm.destructured
+            parseTtmlLine(attrs, inner)?.let(outLines::put)
         }
 
         if (outLines.length() == 0) return null

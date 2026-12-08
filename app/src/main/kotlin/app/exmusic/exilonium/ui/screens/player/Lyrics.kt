@@ -1110,6 +1110,23 @@ fun Lyrics(
                             label = ""
                         )
 
+                        val lineAlign = if (!fullScreen) TextAlign.Center else when (sentence.agent?.lowercase()) {
+                            "v2", "v2000", "opposite", "right" -> TextAlign.End
+                            "v1000", "group" -> TextAlign.Center
+                            else -> TextAlign.Start
+                        }
+                        val lineAlignment = when (lineAlign) {
+                            TextAlign.End -> Alignment.CenterEnd
+                            TextAlign.Center -> Alignment.Center
+                            else -> Alignment.CenterStart
+                        }
+                        val lineTransformOriginX = when (lineAlign) {
+                            TextAlign.End -> 1f
+                            TextAlign.Center -> 0.5f
+                            else -> 0f
+                        }
+                        val lineStyle = if (fullScreen) lyricStyle.copy(textAlign = lineAlign) else lyricStyle
+
                         val lineModifier = Modifier
                             .fillMaxWidth()
                             .clickable(
@@ -1130,7 +1147,7 @@ fun Lyrics(
                                 scaleY = scale
                                 if (fullScreen) {
                                     alpha = lineAlpha
-                                    transformOrigin = TransformOrigin(0f, 0.5f)
+                                    transformOrigin = TransformOrigin(lineTransformOriginX, 0.5f)
                                 }
                             }
                             .then(
@@ -1150,7 +1167,7 @@ fun Lyrics(
 
                         if (sentence.text.isBlank()) Box(
                             modifier = nonWordModifier,
-                            contentAlignment = if (fullScreen) Alignment.CenterStart else Alignment.Center
+                            contentAlignment = lineAlignment
                         ) {
                             Image(
                                 painter = painterResource(
@@ -1167,7 +1184,7 @@ fun Lyrics(
                                 sentence = leadSentence,
                                 positionProvider = synchronizedLyrics.positionProvider,
                                 isPlaying = isPlaying,
-                                textStyle = lyricStyle,
+                                textStyle = lineStyle,
                                 modifier = lineModifier,
                                 isActive = isCurrentLine,
                                 playbackSpeed = binder?.player?.playbackParameters?.speed ?: 1f,
@@ -1175,10 +1192,10 @@ fun Lyrics(
                                 rise = fullScreen,
                                 roomDp = lineRoom,
                                 tailAlpha = if (fullScreen) tailAlpha else 0.35f,
-                                contentAlignment = if (fullScreen) Alignment.CenterStart else Alignment.Center
+                                contentAlignment = lineAlignment
                             ) else BasicText(
                                 text = leadSentence.text,
-                                style = lyricStyle.color(color).let { style ->
+                                style = lineStyle.color(color).let { style ->
                                     if (fullScreen && isCurrentLine) style.copy(
                                         shadow = Shadow(
                                             color = Color.White.copy(alpha = 0.25f),
@@ -1224,14 +1241,13 @@ fun Lyrics(
                                 ),
                                 label = "backingOpen"
                             )
-                            val backingStyle = if (fullScreen) lyricStyle.copy(
+                            val backingStyle = if (fullScreen) lineStyle.copy(
                                 fontSize = BACKING_FONT_SIZE,
                                 lineHeight = BACKING_LINE_HEIGHT
-                            ) else lyricStyle.copy(
+                            ) else lineStyle.copy(
                                 fontSize = 11.sp,
                                 lineHeight = 14.sp
                             )
-                            val itemAlignment = if (fullScreen) Alignment.CenterStart else Alignment.Center
                             val backingUseWordSync = backingSentence.isWordSynced &&
                                 isWordSyncedEnabled &&
                                 (fullScreen || isCurrentLine || backingVisible)
@@ -1241,18 +1257,18 @@ fun Lyrics(
                                     sentence = leadSentence,
                                     positionProvider = synchronizedLyrics.positionProvider,
                                     isPlaying = isPlaying,
-                                    textStyle = lyricStyle,
+                                    textStyle = lineStyle,
                                     isActive = isCurrentLine,
                                     playbackSpeed = binder?.player?.playbackParameters?.speed ?: 1f,
                                     glow = fullScreen && isCurrentLine,
                                     rise = fullScreen,
                                     roomDp = lineRoom,
                                     tailAlpha = if (fullScreen) tailAlpha else 0.35f,
-                                    contentAlignment = itemAlignment,
+                                    contentAlignment = lineAlignment,
                                     modifier = Modifier.fillMaxWidth()
                                 ) else BasicText(
                                     text = leadSentence.text,
-                                    style = lyricStyle.color(color).let { style ->
+                                    style = lineStyle.color(color).let { style ->
                                         if (fullScreen && isCurrentLine) style.copy(
                                             shadow = Shadow(
                                                 color = Color.White.copy(alpha = 0.25f),
@@ -1270,7 +1286,7 @@ fun Lyrics(
                                         .fillMaxWidth()
                                         .revealBacking(
                                             progress = backingOpen,
-                                            transformOriginX = if (fullScreen) 0f else 0.5f
+                                            transformOriginX = lineTransformOriginX
                                         )
                                         .let {
                                             if (lineRoom > 0.dp) it.padding(
@@ -1291,7 +1307,7 @@ fun Lyrics(
                                         glow = false,
                                         roomDp = 0.dp,
                                         tailAlpha = if (fullScreen) tailAlpha else 0.35f,
-                                        contentAlignment = itemAlignment,
+                                        contentAlignment = lineAlignment,
                                         modifier = Modifier.fillMaxWidth()
                                     ) else BasicText(
                                         text = backingSentence.text,

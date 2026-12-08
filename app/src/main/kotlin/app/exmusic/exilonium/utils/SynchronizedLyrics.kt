@@ -25,7 +25,8 @@ data class LyricSentence(
     val text: String,
     val startMs: Long,
     val endMs: Long,
-    val words: List<LyricWord> = emptyList()
+    val words: List<LyricWord> = emptyList(),
+    val agent: String? = null
 ) : Parcelable {
     val isWordSynced: Boolean get() = words.isNotEmpty()
 }
@@ -150,7 +151,8 @@ object SynchronizedLyricsParser {
                     text = text,
                     startMs = startMs,
                     endMs = endMs,
-                    words = words
+                    words = words,
+                    agent = lineObj.optString("agent").takeIf { it.isNotBlank() }
                 )
             )
         }
