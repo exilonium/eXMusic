@@ -10,8 +10,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -20,6 +18,7 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -69,8 +69,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.zIndex
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -110,9 +113,12 @@ import app.exmusic.exilonium.ui.modifiers.onSwipe
 import app.exmusic.exilonium.ui.modifiers.pinchToToggle
 import app.exmusic.exilonium.utils.DisposableListener
 import app.exmusic.exilonium.utils.Pip
+import app.exmusic.exilonium.utils.bold
+import app.exmusic.exilonium.utils.color
 import app.exmusic.exilonium.utils.forceSeekToNext
 import app.exmusic.exilonium.utils.forceSeekToPrevious
 import app.exmusic.exilonium.utils.formatAsDuration
+import app.exmusic.exilonium.utils.medium
 import app.exmusic.exilonium.utils.positionAndDurationState
 import app.exmusic.exilonium.utils.rememberEqualizerLauncher
 import app.exmusic.exilonium.utils.rememberPipHandler
@@ -479,8 +485,8 @@ fun Player(
                 modifier = innerModifier
             ) {
                 Thumbnail(
-                    isShowingLyrics = isShowingLyrics,
-                    onShowLyrics = { isShowingLyrics = it },
+                    isShowingLyrics = isShowingLyrics && !isShowingLyricsDialog && lyricsProgress == 0f,
+                    onShowLyrics = { if (!isShowingLyricsDialog) isShowingLyrics = it },
                     isShowingStatsForNerds = isShowingStatsForNerds,
                     onShowStatsForNerds = { isShowingStatsForNerds = it },
                     onOpenDialog = { isShowingLyricsDialog = true },
@@ -522,38 +528,80 @@ fun Player(
             )
         }
 
-        val topAreaContent: @Composable (Modifier) -> Unit = { thumbModifier ->
-            Box(contentAlignment = Alignment.Center) {
-                if (lyricsProgress < 1f) Box(
-                    modifier = Modifier.graphicsLayer {
-                        alpha = 1f - lyricsProgress
-                        val s = 1f - 0.08f * lyricsProgress
-                        scaleX = s
-                        scaleY = s
-                    }
-                ) {
-                    thumbnailContent(thumbModifier)
-                }
+        val topAreaContent: @Composable () -> Unit = {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val collapsedSize = 48.dp
+                val collapsedX = 20.dp
+                val collapsedY = 12.dp
+                val hPad = if (isLandscape) 32.dp else 64.dp
+                val vPad = if (isLandscape) 0.dp else 16.dp
+                val expandedSize = minOf(maxWidth - hPad, maxHeight - vPad).coerceAtLeast(collapsedSize)
+                val expandedX = (maxWidth - expandedSize) / 2f
+                val expandedY = (maxHeight - expandedSize) / 2f
 
-                AnimatedVisibility(
-                    visible = isShowingLyricsDialog,
-                    enter = scaleIn(
-                        initialScale = 0.88f,
-                        transformOrigin = TransformOrigin(0.5f, 0.35f),
-                        animationSpec = tween(280, easing = FastOutSlowInEasing)
-                    ) + fadeIn(tween(240)),
-                    exit = scaleOut(
-                        targetScale = 0.88f,
-                        transformOrigin = TransformOrigin(0.5f, 0.35f),
-                        animationSpec = tween(220)
-                    ) + fadeOut(tween(180))
+                val artworkSize = lerp(expandedSize, collapsedSize, lyricsProgress)
+                val artworkX = lerp(expandedX, collapsedX, lyricsProgress)
+                val artworkY = lerp(expandedY, collapsedY, lyricsProgress)
+
+                if (lyricsProgress > 0f) Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = lyricsProgress }
                 ) {
                     LyricsDialog(
                         onDismiss = { isShowingLyricsDialog = false },
                         hideControls = hideLyricsControls,
                         onToggleControls = { hideLyricsControls = !hideLyricsControls },
-                        onShowControls = { hideLyricsControls = false }
+                        onShowControls = { hideLyricsControls = false },
+                        onHideControls = { hideLyricsControls = true }
                     )
+                }
+
+                thumbnailContent(
+                    Modifier
+                        .offset { IntOffset(artworkX.roundToPx(), artworkY.roundToPx()) }
+                        .size(artworkSize)
+                        .zIndex(1f)
+                )
+
+                if (lyricsProgress > 0f && metadata != null) {
+                    val headerStart = collapsedX + collapsedSize + 12.dp
+                    val titleX = lerp(expandedX, headerStart, lyricsProgress)
+                    val titleY = lerp(
+                        (expandedY + expandedSize + 12.dp).coerceAtMost(maxHeight - 40.dp),
+                        collapsedY + 4.dp,
+                        lyricsProgress
+                    )
+                    val titleAlpha = ((lyricsProgress - 0.3f) / 0.7f).coerceIn(0f, 1f)
+                    val titleScale = 1f + 0.12f * (1f - lyricsProgress)
+
+                    Column(
+                        modifier = Modifier
+                            .offset { IntOffset(titleX.roundToPx(), titleY.roundToPx()) }
+                            .width((maxWidth - headerStart - 64.dp).coerceAtLeast(120.dp))
+                            .graphicsLayer {
+                                alpha = titleAlpha
+                                scaleX = titleScale
+                                scaleY = titleScale
+                                transformOrigin = TransformOrigin(0f, 0.5f)
+                            }
+                            .zIndex(1f)
+                    ) {
+                        BasicText(
+                            text = metadata.title?.toString().orEmpty(),
+                            style = typography.s.bold.color(Color.White),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        metadata.artist?.toString()?.takeIf { it.isNotBlank() }?.let { artist ->
+                            BasicText(
+                                text = artist,
+                                style = typography.xs.medium.color(Color.White.copy(alpha = 0.7f)),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -585,7 +633,7 @@ fun Player(
                     .weight(if (isShowingLyricsDialog) 1.2f else 0.66f)
                     .padding(bottom = 16.dp)
             ) {
-                topAreaContent(Modifier.padding(horizontal = 16.dp))
+                topAreaContent()
             }
 
             if (controlsWeight > 0.01f) controlsContent(
@@ -603,7 +651,7 @@ fun Player(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.weight(topWeight)
             ) {
-                topAreaContent(Modifier.padding(horizontal = 32.dp, vertical = 8.dp))
+                topAreaContent()
             }
 
             if (controlsWeight > 0.01f) controlsContent(

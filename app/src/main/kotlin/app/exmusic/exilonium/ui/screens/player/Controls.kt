@@ -10,8 +10,10 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -176,7 +178,11 @@ private fun ClassicControls(
             .padding(horizontal = 32.dp)
     ) {
         Spacer(modifier = Modifier.weight(1f))
-        AnimatedVisibility(visible = !isFullScreenLyrics) {
+        AnimatedVisibility(
+            visible = !isFullScreenLyrics,
+            enter = fadeIn(tween(140, delayMillis = 120)) + expandVertically(tween(240)),
+            exit = fadeOut(tween(60)) + shrinkVertically(tween(240))
+        ) {
             MediaInfo(media)
         }
         Spacer(modifier = Modifier.weight(1f))
@@ -322,7 +328,11 @@ private fun ModernControls(
             .padding(horizontal = 32.dp)
     ) {
         Spacer(modifier = Modifier.weight(1f))
-        AnimatedVisibility(visible = !isFullScreenLyrics) {
+        AnimatedVisibility(
+            visible = !isFullScreenLyrics,
+            enter = fadeIn(tween(140, delayMillis = 120)) + expandVertically(tween(240)),
+            exit = fadeOut(tween(60)) + shrinkVertically(tween(240))
+        ) {
             MediaInfo(media)
         }
         Spacer(modifier = Modifier.weight(1f))
