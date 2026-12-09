@@ -104,6 +104,10 @@ import app.exmusic.exilonium.utils.asMediaItem
 import app.exmusic.exilonium.utils.enqueue
 import app.exmusic.exilonium.utils.medium
 import app.exmusic.exilonium.utils.onFirst
+import app.exmusic.exilonium.utils.performConfirmHaptic
+import app.exmusic.exilonium.utils.performThresholdHaptic
+import app.exmusic.exilonium.utils.performTickHaptic
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.semiBold
 import app.exmusic.exilonium.utils.shouldBePlaying
 import app.exmusic.exilonium.utils.shuffleQueue
@@ -160,6 +164,7 @@ fun Queue(
         onDragEnd = binder.player::moveMediaItem,
         hapticFeedback = LocalHapticFeedback.current.takeIf { AppearancePreferences.hapticFeedback }
     )
+    val haptic = rememberHapticFeedback()
 
     val visibleSuggestions by remember {
         derivedStateOf {
@@ -363,6 +368,7 @@ fun Queue(
                                 .background(color = rowFill, shape = thumbnailShape)
                                 .combinedClickable(
                                     onLongClick = {
+                                        haptic.performConfirmHaptic()
                                         menuState.display {
                                             QueuedMediaItemMenu(
                                                 mediaItem = window.mediaItem,
@@ -373,6 +379,7 @@ fun Queue(
                                         }
                                     },
                                     onClick = {
+                                        haptic.performTickHaptic()
                                         if (isPlayingThisMediaItem) {
                                             if (shouldBePlaying) binder.player.pause() else binder.player.play()
                                         } else {
@@ -388,6 +395,7 @@ fun Queue(
                                             delay = 100.milliseconds,
                                             requireUnconsumed = true
                                         ) {
+                                            haptic.performThresholdHaptic()
                                             binder.player.removeMediaItem(window.firstPeriodIndex)
                                         }
                                     else it
@@ -418,6 +426,7 @@ fun Queue(
                                 .padding(horizontal = 8.dp)
                                 .clip(thumbnailShape)
                                 .clickable {
+                                    haptic.performTickHaptic()
                                     menuState.display {
                                         BaseMediaItemMenu(
                                             onDismiss = { menuState.hide() },
@@ -503,7 +512,10 @@ fun Queue(
 
             Box(
                 modifier = Modifier
-                    .clickable(onClick = layoutState::collapseSoft)
+                    .clickable {
+                        haptic.performTickHaptic()
+                        layoutState.collapseSoft()
+                    }
                     .playerGlass(colorPalette = colorPalette, fill = colorPalette.playerQueueBar)
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
@@ -541,6 +553,7 @@ fun Queue(
                         .align(Alignment.CenterEnd)
                         .clip(16.dp.roundedShape)
                         .clickable {
+                            haptic.performTickHaptic()
                             fun addToPlaylist(playlist: Playlist, index: Int) = transaction {
                                 val playlistId = Database
                                     .insert(playlist)

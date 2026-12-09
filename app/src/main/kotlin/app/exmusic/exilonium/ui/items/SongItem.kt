@@ -66,6 +66,9 @@ import app.exmusic.exilonium.utils.addNext
 import app.exmusic.exilonium.utils.asMediaItem
 import app.exmusic.exilonium.utils.enqueue
 import app.exmusic.exilonium.utils.medium
+import app.exmusic.exilonium.utils.performConfirmHaptic
+import app.exmusic.exilonium.utils.performThresholdHaptic
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.secondary
 import app.exmusic.exilonium.utils.semiBold
 import app.exmusic.exilonium.utils.thumbnail
@@ -264,7 +267,7 @@ private fun SwipeableSongBox(
 
     val binder = LocalPlayerServiceBinder.current
     val (colorPalette, _, _, _) = LocalAppearance.current
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberHapticFeedback()
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     var boxWidth by remember { mutableFloatStateOf(0f) }
@@ -306,9 +309,7 @@ private fun SwipeableSongBox(
             val motion = Animatable(offset)
             try {
                 if (action != null) {
-                    if (AppearancePreferences.hapticFeedback) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    }
+                    haptic.performConfirmHaptic()
                     action()
                     if (isSecondaryTriggered) {
                         collapsing = true
@@ -412,9 +413,7 @@ private fun SwipeableSongBox(
                             else -> 0
                         }
                         if (nextStage != stage) {
-                            if (nextStage > 0 && AppearancePreferences.hapticFeedback) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
+                            if (nextStage > 0) haptic.performThresholdHaptic()
                             stage = nextStage
                         }
                     }

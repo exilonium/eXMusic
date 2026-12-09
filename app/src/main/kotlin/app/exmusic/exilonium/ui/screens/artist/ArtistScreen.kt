@@ -42,7 +42,10 @@ import app.exmusic.exilonium.ui.screens.albumRoute
 import app.exmusic.exilonium.ui.screens.searchresult.ItemsPage
 import app.exmusic.exilonium.utils.asMediaItem
 import app.exmusic.exilonium.utils.forcePlay
+import app.exmusic.exilonium.utils.performConfirmHaptic
+import app.exmusic.exilonium.utils.performTickHaptic
 import app.exmusic.exilonium.utils.playingSong
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.providers.innertube.Innertube
 import app.exmusic.providers.innertube.models.bodies.BrowseBody
 import app.exmusic.providers.innertube.models.bodies.ContinuationBody
@@ -61,6 +64,7 @@ import kotlinx.coroutines.withContext
 fun ArtistScreen(browseId: String) {
     val binder = LocalPlayerServiceBinder.current
     val menuState = LocalMenuState.current
+    val haptic = rememberHapticFeedback()
 
     val saveableStateHolder = rememberSaveableStateHolder()
 
@@ -225,6 +229,7 @@ fun ArtistScreen(browseId: String) {
                                     thumbnailSize = Dimensions.thumbnails.song,
                                     modifier = Modifier.combinedClickable(
                                         onLongClick = {
+                                            haptic.performConfirmHaptic()
                                             menuState.display {
                                                 NonQueuedMediaItemMenu(
                                                     onDismiss = menuState::hide,
@@ -233,6 +238,7 @@ fun ArtistScreen(browseId: String) {
                                             }
                                         },
                                         onClick = {
+                                            haptic.performTickHaptic()
                                             binder?.stopRadio()
                                             binder?.player?.forcePlay(song.asMediaItem)
                                             binder?.setupRadio(song.info?.endpoint)

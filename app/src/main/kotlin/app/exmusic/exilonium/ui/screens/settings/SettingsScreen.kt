@@ -52,6 +52,9 @@ import app.exmusic.exilonium.ui.components.themed.ValueSelectorDialog
 import app.exmusic.exilonium.ui.screens.GlobalRoutes
 import app.exmusic.exilonium.ui.screens.Route
 import app.exmusic.exilonium.utils.color
+import app.exmusic.exilonium.utils.performTickHaptic
+import app.exmusic.exilonium.utils.performToggleHaptic
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.secondary
 import app.exmusic.exilonium.utils.semiBold
 import kotlinx.collections.immutable.ImmutableList
@@ -165,15 +168,23 @@ fun SwitchSettingsEntry(
     modifier: Modifier = Modifier,
     isEnabled: Boolean = true,
     usePadding: Boolean = true
-) = SettingsEntry(
-    modifier = modifier,
-    title = title,
-    text = text,
-    onClick = { onCheckedChange(!isChecked) },
-    isEnabled = isEnabled,
-    usePadding = usePadding
 ) {
-    Switch(isChecked = isChecked)
+    val haptic = rememberHapticFeedback()
+    SettingsEntry(
+        modifier = modifier,
+        title = title,
+        text = text,
+        onClick = {
+            val next = !isChecked
+            haptic.performToggleHaptic(next)
+            onCheckedChange(next)
+        },
+        isEnabled = isEnabled,
+        usePadding = usePadding,
+        hapticOnClick = false
+    ) {
+        Switch(isChecked = isChecked)
+    }
 }
 
 @Composable
@@ -196,7 +207,8 @@ fun SliderSettingsEntry(
         text = "$text (${toDisplay(state)})",
         onClick = {},
         isEnabled = isEnabled,
-        usePadding = usePadding
+        usePadding = usePadding,
+        hapticOnClick = false
     )
 
     Slider(
@@ -259,33 +271,40 @@ fun SettingsEntry(
     text: String? = null,
     isEnabled: Boolean = true,
     usePadding: Boolean = true,
+    hapticOnClick: Boolean = true,
     trailingContent: @Composable (() -> Unit)? = null
-) = Row(
-    horizontalArrangement = Arrangement.spacedBy(16.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    modifier = modifier
-        .clip(RoundedCornerShape(25))
-        .clickable(enabled = isEnabled, onClick = onClick)
-        .alpha(if (isEnabled) 1f else 0.5f)
-        .let { if (usePadding) it.padding(start = 32.dp, end = 16.dp) else it }
-        .padding(vertical = 16.dp)
-        .fillMaxWidth()
 ) {
-    val (colorPalette, typography) = LocalAppearance.current
+    val haptic = rememberHapticFeedback()
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .clip(RoundedCornerShape(25))
+            .clickable(enabled = isEnabled) {
+                if (hapticOnClick) haptic.performTickHaptic()
+                onClick()
+            }
+            .alpha(if (isEnabled) 1f else 0.5f)
+            .let { if (usePadding) it.padding(start = 32.dp, end = 16.dp) else it }
+            .padding(vertical = 16.dp)
+            .fillMaxWidth()
+    ) {
+        val (colorPalette, typography) = LocalAppearance.current
 
-    Column(modifier = Modifier.weight(1f)) {
-        BasicText(
-            text = title,
-            style = typography.xs.semiBold.copy(color = colorPalette.text)
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            BasicText(
+                text = title,
+                style = typography.xs.semiBold.copy(color = colorPalette.text)
+            )
 
-        if (text != null) BasicText(
-            text = text,
-            style = typography.xs.semiBold.secondary
-        )
+            if (text != null) BasicText(
+                text = text,
+                style = typography.xs.semiBold.secondary
+            )
+        }
+
+        trailingContent?.invoke()
     }
-
-    trailingContent?.invoke()
 }
 
 @Composable

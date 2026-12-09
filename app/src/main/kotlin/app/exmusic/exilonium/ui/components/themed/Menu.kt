@@ -27,6 +27,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import app.exmusic.core.ui.LocalAppearance
 import app.exmusic.exilonium.utils.medium
+import app.exmusic.exilonium.utils.performDragStartHaptic
+import app.exmusic.exilonium.utils.performTickHaptic
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.secondary
 
 @Composable
@@ -58,6 +61,7 @@ fun MenuEntry(
     trailingContent: (@Composable () -> Unit)? = null
 ) {
     val (colorPalette, typography) = LocalAppearance.current
+    val haptic = rememberHapticFeedback()
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -65,8 +69,16 @@ fun MenuEntry(
         modifier = modifier
             .combinedClickable(
                 enabled = enabled,
-                onClick = onClick,
-                onLongClick = onLongClick
+                onClick = {
+                    haptic.performTickHaptic()
+                    onClick()
+                },
+                onLongClick = onLongClick?.let { longClick ->
+                    {
+                        haptic.performDragStartHaptic()
+                        longClick()
+                    }
+                }
             )
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.4f)

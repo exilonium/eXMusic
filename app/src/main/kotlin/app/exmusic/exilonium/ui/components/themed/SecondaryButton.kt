@@ -16,6 +16,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import app.exmusic.core.ui.LocalAppearance
 import app.exmusic.core.ui.surface
+import app.exmusic.exilonium.utils.performTickHaptic
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 
 @Composable
 fun SecondaryButton(
@@ -25,11 +27,15 @@ fun SecondaryButton(
     enabled: Boolean = true
 ) {
     val (colorPalette) = LocalAppearance.current
+    val haptic = rememberHapticFeedback()
 
     Box(
         modifier = modifier
             .clip(CircleShape)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled) {
+                haptic.performTickHaptic()
+                onClick()
+            }
             .background(colorPalette.surface)
             .size(48.dp)
     ) {

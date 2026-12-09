@@ -23,6 +23,8 @@ import app.exmusic.core.ui.LocalAppearance
 import app.exmusic.core.ui.utils.roundedShape
 import app.exmusic.exilonium.R
 import app.exmusic.exilonium.utils.medium
+import app.exmusic.exilonium.utils.performToggleHaptic
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 
 @Composable
 fun TextToggle(
@@ -38,11 +40,15 @@ fun TextToggle(
     val (_, typography) = LocalAppearance.current
 
     val shape = 16.dp.roundedShape
+    val haptic = rememberHapticFeedback()
 
     Row(
         modifier = modifier
             .clip(shape)
-            .clickable(onClick = toggleState)
+            .clickable {
+                haptic.performToggleHaptic(!state)
+                toggleState()
+            }
             .background(color = backgroundColor, shape = shape)
             .border(width = Dp.Hairline, color = borderColor, shape = shape)
             .padding(horizontal = 16.dp, vertical = 8.dp)

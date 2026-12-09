@@ -49,6 +49,8 @@ import app.exmusic.exilonium.R
 import app.exmusic.exilonium.utils.center
 import app.exmusic.exilonium.utils.drawCircle
 import app.exmusic.exilonium.utils.medium
+import app.exmusic.exilonium.utils.performTickHaptic
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.semiBold
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.delay
@@ -278,6 +280,7 @@ fun <T> ValueSelectorDialogBody(
     valueText: @Composable (T) -> String = { it.toString() }
 ) = Column(modifier = modifier) {
     val (colorPalette, typography) = LocalAppearance.current
+    val haptic = rememberHapticFeedback()
 
     BasicText(
         text = title,
@@ -293,6 +296,7 @@ fun <T> ValueSelectorDialogBody(
                 modifier = Modifier
                     .clickable(
                         onClick = {
+                            haptic.performTickHaptic()
                             onDismiss()
                             onValueSelect(value)
                         }

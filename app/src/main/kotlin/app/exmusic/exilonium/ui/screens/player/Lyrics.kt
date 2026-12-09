@@ -143,6 +143,9 @@ import app.exmusic.exilonium.utils.center
 import app.exmusic.exilonium.utils.color
 import app.exmusic.exilonium.utils.isInPip
 import app.exmusic.exilonium.utils.medium
+import app.exmusic.exilonium.utils.performTickHaptic
+import app.exmusic.exilonium.utils.performToggleHaptic
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.semiBold
 import app.exmusic.exilonium.utils.toast
 import app.exmusic.providers.innertube.Innertube
@@ -1030,6 +1033,7 @@ fun Lyrics(
                 ) else typography.xs.center.medium
 
                 val lineRoom = if (fullScreen) GLOW_ROOM else 0.dp
+                val haptic = rememberHapticFeedback()
 
                 if (synchronizedLyrics != null) LazyColumn(
                     state = lazyListState,
@@ -1134,6 +1138,7 @@ fun Lyrics(
                                 indication = ripple(),
                                 enabled = binder?.player != null
                             ) {
+                                haptic.performTickHaptic()
                                 binder?.player?.seekTo(
                                     (sentence.startMs - lyricsState.offset + (lyrics?.startTime ?: 0L))
                                         .coerceAtLeast(0L)
@@ -1350,6 +1355,7 @@ fun Lyrics(
         }
 
         if (showControls) {
+            val controlsHaptic = rememberHapticFeedback()
             // With no lyrics the overlay is a bare scrim, so a tap anywhere already dismisses it and
             // an explicit close button is only clutter. It exists because tapping a synchronized
             // line seeks instead of dismissing, which cannot happen when there are no lines.
@@ -1361,7 +1367,10 @@ fun Lyrics(
                     .clickable(
                         indication = ripple(bounded = false, radius = 24.dp),
                         interactionSource = remember { MutableInteractionSource() },
-                        onClick = onClose
+                        onClick = {
+                            controlsHaptic.performTickHaptic()
+                            onClose()
+                        }
                     )
             ) {
                 Image(
@@ -1381,6 +1390,7 @@ fun Lyrics(
                         indication = ripple(bounded = false, radius = 24.dp),
                         interactionSource = remember { MutableInteractionSource() },
                         onClick = {
+                            controlsHaptic.performTickHaptic()
                             onOpenDialog()
                         }
                     )
@@ -1402,6 +1412,7 @@ fun Lyrics(
                         indication = ripple(bounded = false, radius = 24.dp),
                         interactionSource = remember { MutableInteractionSource() },
                         onClick = {
+                            controlsHaptic.performTickHaptic()
                             onMenuLaunch()
                             menuState.display {
                                 Menu {
@@ -1434,6 +1445,7 @@ fun Lyrics(
                                                     .weight(1f)
                                                     .clip(thumbnailShape)
                                                     .clickable {
+                                                        controlsHaptic.performToggleHaptic(true)
                                                         when (mode) {
                                                             LyricsMode.WORD_SYNC -> {
                                                                 setShouldShowSynchronizedLyrics(true)

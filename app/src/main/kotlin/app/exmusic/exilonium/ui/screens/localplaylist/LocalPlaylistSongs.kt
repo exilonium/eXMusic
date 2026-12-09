@@ -75,7 +75,10 @@ import app.exmusic.exilonium.utils.enqueue
 import app.exmusic.exilonium.utils.forcePlayAtIndex
 import app.exmusic.exilonium.utils.forcePlayFromBeginning
 import app.exmusic.exilonium.utils.launchYouTubeMusic
+import app.exmusic.exilonium.utils.performConfirmHaptic
+import app.exmusic.exilonium.utils.performTickHaptic
 import app.exmusic.exilonium.utils.playingSong
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.toast
 import app.exmusic.providers.innertube.Innertube
 import app.exmusic.providers.innertube.models.bodies.BrowseBody
@@ -98,6 +101,7 @@ fun LocalPlaylistSongs(
 ) {
     val (colorPalette) = LocalAppearance.current
     val binder = LocalPlayerServiceBinder.current
+    val haptic = rememberHapticFeedback()
     val menuState = LocalMenuState.current
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
@@ -291,6 +295,7 @@ fun LocalPlaylistSongs(
                         modifier = Modifier
                             .combinedClickable(
                                 onLongClick = {
+                                    haptic.performConfirmHaptic()
                                     menuState.display {
                                         InPlaylistMediaItemMenu(
                                             playlistId = playlist.id,
@@ -301,6 +306,7 @@ fun LocalPlaylistSongs(
                                     }
                                 },
                                 onClick = {
+                                    haptic.performTickHaptic()
                                     binder?.stopRadio()
                                     binder?.player?.forcePlayAtIndex(
                                         items = songs.map { it.asMediaItem },

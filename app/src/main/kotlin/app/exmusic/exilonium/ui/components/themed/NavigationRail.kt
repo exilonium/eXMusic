@@ -58,6 +58,9 @@ import app.exmusic.exilonium.R
 import app.exmusic.exilonium.ui.screens.settings.SwitchSettingsEntry
 import app.exmusic.exilonium.utils.center
 import app.exmusic.exilonium.utils.color
+import app.exmusic.exilonium.utils.performDragStartHaptic
+import app.exmusic.exilonium.utils.performTickHaptic
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.semiBold
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
@@ -238,6 +241,8 @@ inline fun NavigationRail(
             .verticalScroll(rememberScrollState())
             .padding(paddingValues)
     ) {
+        val haptic = rememberHapticFeedback()
+
         Box(
             contentAlignment = Alignment.TopCenter,
             modifier = Modifier
@@ -257,7 +262,10 @@ inline fun NavigationRail(
                         y = 48.dp
                     )
                     .clip(CircleShape)
-                    .clickable(onClick = onTopIconButtonClick)
+                    .clickable {
+                        haptic.performTickHaptic()
+                        onTopIconButtonClick()
+                    }
                     .padding(all = 12.dp)
                     .size(22.dp)
             )
@@ -318,8 +326,14 @@ inline fun NavigationRail(
                     val contentModifier = Modifier
                         .clip(24.dp.roundedShape)
                         .combinedClickable(
-                            onClick = { onTabIndexChange(index) },
-                            onLongClick = { editing = true }
+                            onClick = {
+                                if (tabIndex != index) haptic.performTickHaptic()
+                                onTabIndexChange(index)
+                            },
+                            onLongClick = {
+                                haptic.performDragStartHaptic()
+                                editing = true
+                            }
                         )
 
                     if (isLandscape) Column(

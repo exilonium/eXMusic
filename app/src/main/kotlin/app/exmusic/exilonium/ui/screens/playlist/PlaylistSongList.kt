@@ -56,7 +56,10 @@ import app.exmusic.exilonium.utils.completed
 import app.exmusic.exilonium.utils.enqueue
 import app.exmusic.exilonium.utils.forcePlayAtIndex
 import app.exmusic.exilonium.utils.forcePlayFromBeginning
+import app.exmusic.exilonium.utils.performConfirmHaptic
+import app.exmusic.exilonium.utils.performTickHaptic
 import app.exmusic.exilonium.utils.playingSong
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.providers.innertube.Innertube
 import app.exmusic.providers.innertube.models.bodies.BrowseBody
 import app.exmusic.providers.innertube.requests.playlistPage
@@ -77,6 +80,7 @@ fun PlaylistSongList(
     val binder = LocalPlayerServiceBinder.current
     val context = LocalContext.current
     val menuState = LocalMenuState.current
+    val haptic = rememberHapticFeedback()
 
     var playlistPage by persist<Innertube.PlaylistOrAlbumPage?>("playlist/$browseId/playlistPage")
 
@@ -211,6 +215,7 @@ fun PlaylistSongList(
                         modifier = Modifier
                             .combinedClickable(
                                 onLongClick = {
+                                    haptic.performConfirmHaptic()
                                     menuState.display {
                                         NonQueuedMediaItemMenu(
                                             onDismiss = menuState::hide,
@@ -219,6 +224,7 @@ fun PlaylistSongList(
                                     }
                                 },
                                 onClick = {
+                                    haptic.performTickHaptic()
                                     playlistPage?.songsPage?.items?.map(Innertube.SongItem::asMediaItem)
                                         ?.let { mediaItems ->
                                             binder?.stopRadio()

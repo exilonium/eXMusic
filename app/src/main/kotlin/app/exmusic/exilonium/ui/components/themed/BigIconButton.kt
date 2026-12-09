@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.exmusic.core.ui.LocalAppearance
 import app.exmusic.core.ui.utils.roundedShape
+import app.exmusic.exilonium.utils.performTickHaptic
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 
 @Composable
 fun BigIconButton(
@@ -30,21 +32,27 @@ fun BigIconButton(
     borderColor: Color = Color.Transparent,
     contentColor: Color = LocalAppearance.current.colorPalette.text,
     shape: Shape = 32.dp.roundedShape
-) = Box(
-    modifier
-        .clip(shape)
-        .let {
-            if (onClick == null) it else it.clickable(onClick = onClick)
-        }
-        .background(backgroundColor)
-        .border(width = Dp.Hairline, color = borderColor, shape = shape)
-        .height(64.dp),
-    contentAlignment = Alignment.Center
 ) {
-    Image(
-        painter = painterResource(iconId),
-        contentDescription = null,
-        modifier = Modifier.size(24.dp),
-        colorFilter = ColorFilter.tint(contentColor)
-    )
+    val haptic = rememberHapticFeedback()
+    Box(
+        modifier
+            .clip(shape)
+            .let {
+                if (onClick == null) it else it.clickable {
+                    haptic.performTickHaptic()
+                    onClick()
+                }
+            }
+            .background(backgroundColor)
+            .border(width = Dp.Hairline, color = borderColor, shape = shape)
+            .height(64.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(iconId),
+            contentDescription = null,
+            modifier = Modifier.size(24.dp),
+            colorFilter = ColorFilter.tint(contentColor)
+        )
+    }
 }

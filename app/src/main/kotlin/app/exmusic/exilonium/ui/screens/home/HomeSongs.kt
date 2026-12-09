@@ -80,7 +80,10 @@ import app.exmusic.exilonium.utils.center
 import app.exmusic.exilonium.utils.color
 import app.exmusic.exilonium.utils.forcePlayAtIndex
 import app.exmusic.exilonium.utils.formatted
+import app.exmusic.exilonium.utils.performConfirmHaptic
+import app.exmusic.exilonium.utils.performTickHaptic
 import app.exmusic.exilonium.utils.playingSong
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.secondary
 import app.exmusic.exilonium.utils.semiBold
 import kotlinx.collections.immutable.toPersistentList
@@ -126,6 +129,7 @@ fun HomeSongs(
     val menuState = LocalMenuState.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val haptic = rememberHapticFeedback()
 
     var filter: String? by rememberSaveable { mutableStateOf(null) }
     var items by persistList<Song>("home/songs")
@@ -246,6 +250,7 @@ fun HomeSongs(
                     modifier = Modifier
                         .combinedClickable(
                             onLongClick = {
+                                haptic.performConfirmHaptic()
                                 keyboardController?.hide()
                                 menuState.display {
                                     InHistoryMediaItemMenu(
@@ -256,6 +261,7 @@ fun HomeSongs(
                                 }
                             },
                             onClick = {
+                                haptic.performTickHaptic()
                                 keyboardController?.hide()
                                 binder?.stopRadio()
                                 binder?.player?.forcePlayAtIndex(

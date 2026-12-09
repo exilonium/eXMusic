@@ -40,7 +40,10 @@ import app.exmusic.exilonium.utils.asMediaItem
 import app.exmusic.exilonium.utils.enqueue
 import app.exmusic.exilonium.utils.forcePlayAtIndex
 import app.exmusic.exilonium.utils.forcePlayFromBeginning
+import app.exmusic.exilonium.utils.performConfirmHaptic
+import app.exmusic.exilonium.utils.performTickHaptic
 import app.exmusic.exilonium.utils.playingSong
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 
 @Composable
 fun ArtistLocalSongs(
@@ -52,6 +55,7 @@ fun ArtistLocalSongs(
     val binder = LocalPlayerServiceBinder.current
     val (colorPalette) = LocalAppearance.current
     val menuState = LocalMenuState.current
+    val haptic = rememberHapticFeedback()
 
     var songs by persist<List<Song>?>("artist/$browseId/localSongs")
 
@@ -103,6 +107,7 @@ fun ArtistLocalSongs(
                         SongItem(
                             modifier = Modifier.combinedClickable(
                                 onLongClick = {
+                                    haptic.performConfirmHaptic()
                                     menuState.display {
                                         NonQueuedMediaItemMenu(
                                             onDismiss = menuState::hide,
@@ -111,6 +116,7 @@ fun ArtistLocalSongs(
                                     }
                                 },
                                 onClick = {
+                                    haptic.performTickHaptic()
                                     binder?.stopRadio()
                                     binder?.player?.forcePlayAtIndex(
                                         items = songs.map(Song::asMediaItem),

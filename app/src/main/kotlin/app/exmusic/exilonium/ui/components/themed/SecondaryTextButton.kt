@@ -14,6 +14,8 @@ import app.exmusic.core.ui.utils.roundedShape
 import app.exmusic.exilonium.utils.center
 import app.exmusic.exilonium.utils.disabled
 import app.exmusic.exilonium.utils.medium
+import app.exmusic.exilonium.utils.performTickHaptic
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 
 @Composable
 fun SecondaryTextButton(
@@ -24,13 +26,17 @@ fun SecondaryTextButton(
     alternative: Boolean = false
 ) {
     val (colorPalette, typography) = LocalAppearance.current
+    val haptic = rememberHapticFeedback()
 
     BasicText(
         text = text,
         style = typography.xxs.medium.center.let { if (enabled) it else it.disabled },
         modifier = modifier
             .clip(16.dp.roundedShape)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled) {
+                haptic.performTickHaptic()
+                onClick()
+            }
             .background(if (alternative) colorPalette.background0 else colorPalette.surface)
             .padding(all = 8.dp)
             .padding(horizontal = 8.dp)

@@ -44,7 +44,10 @@ import app.exmusic.exilonium.utils.asMediaItem
 import app.exmusic.exilonium.utils.enqueue
 import app.exmusic.exilonium.utils.forcePlayAtIndex
 import app.exmusic.exilonium.utils.forcePlayFromBeginning
+import app.exmusic.exilonium.utils.performConfirmHaptic
+import app.exmusic.exilonium.utils.performTickHaptic
 import app.exmusic.exilonium.utils.playingSong
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.providers.piped.Piped
 import app.exmusic.providers.piped.models.Playlist
 import app.exmusic.providers.piped.models.Session
@@ -63,6 +66,7 @@ fun PipedPlaylistSongList(
     val (colorPalette) = LocalAppearance.current
     val binder = LocalPlayerServiceBinder.current
     val menuState = LocalMenuState.current
+    val haptic = rememberHapticFeedback()
 
     var playlist by persist<Playlist>(tag = "pipedplaylist/$playlistId/playlistPage")
     val mediaItems = remember(playlist) {
@@ -131,6 +135,7 @@ fun PipedPlaylistSongList(
                             thumbnailSize = Dimensions.thumbnails.song,
                             modifier = Modifier.combinedClickable(
                                 onLongClick = {
+                                    haptic.performConfirmHaptic()
                                     menuState.display {
                                         NonQueuedMediaItemMenu(
                                             onDismiss = menuState::hide,
@@ -139,6 +144,7 @@ fun PipedPlaylistSongList(
                                     }
                                 },
                                 onClick = {
+                                    haptic.performTickHaptic()
                                     playlist?.videos?.mapNotNull(Playlist.Video::asMediaItem)
                                         ?.let { mediaItems ->
                                             binder?.stopRadio()

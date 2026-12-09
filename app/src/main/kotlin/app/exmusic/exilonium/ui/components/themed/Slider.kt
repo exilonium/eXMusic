@@ -11,6 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import app.exmusic.core.ui.LocalAppearance
 import app.exmusic.core.ui.surface
+import app.exmusic.exilonium.utils.performDragEndHaptic
+import app.exmusic.exilonium.utils.performScrubTickHaptic
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 
 @Composable
 fun Slider(
@@ -23,6 +26,7 @@ fun Slider(
     showTicks: Boolean = steps != 0
 ) {
     val (colorPalette) = LocalAppearance.current
+    val haptic = rememberHapticFeedback()
     val sliderState = key(steps, range) {
         rememberSliderState(
             value = state,
@@ -37,8 +41,14 @@ fun Slider(
 
     androidx.compose.material3.Slider(
         state = sliderState,
-        onValueChange = setState,
-        onValueChangeFinished = onSlideComplete,
+        onValueChange = { next ->
+            if (steps > 0 && next != state) haptic.performScrubTickHaptic()
+            setState(next)
+        },
+        onValueChangeFinished = {
+            haptic.performDragEndHaptic()
+            onSlideComplete()
+        },
         modifier = modifier,
         colors = SliderDefaults.colors(
             thumbColor = colorPalette.onAccent,

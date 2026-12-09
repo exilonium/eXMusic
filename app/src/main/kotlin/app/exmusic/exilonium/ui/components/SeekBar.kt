@@ -61,6 +61,9 @@ import app.exmusic.exilonium.preferences.PlayerPreferences
 import app.exmusic.exilonium.service.LOCAL_KEY_PREFIX
 import app.exmusic.exilonium.service.PlayerService
 import app.exmusic.exilonium.utils.formatAsDuration
+import app.exmusic.exilonium.utils.performDragEndHaptic
+import app.exmusic.exilonium.utils.performTickHaptic
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.semiBold
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -138,16 +141,24 @@ fun SeekBar(
     val cachedFraction = maxOf(bufferedFraction, diskCachedFraction)
 
     var isDragging by remember { mutableStateOf(false) }
+    val haptic = rememberHapticFeedback()
 
-    val onSeekStart: (Long) -> Unit = { scrubbingPosition = it.coerceInOrStart(range) }
+    val onSeekStart: (Long) -> Unit = {
+        val next = it.coerceInOrStart(range)
+        scrubbingPosition = next
+        haptic.performTickHaptic()
+    }
     val onSeek: (Long) -> Unit = { delta ->
         scrubbingPosition = if (media.duration == C.TIME_UNSET) null
-        else scrubbingPosition?.let { (it + delta).coerceInOrStart(range) }
+        else scrubbingPosition?.let { current ->
+            (current + delta).coerceInOrStart(range)
+        }
     }
     val onSeekEnd = {
         scrubbingPosition?.let {
             pendingSeekTarget = it
             binder.player.seekTo(it)
+            haptic.performDragEndHaptic()
         }
         scrubbingPosition = null
     }

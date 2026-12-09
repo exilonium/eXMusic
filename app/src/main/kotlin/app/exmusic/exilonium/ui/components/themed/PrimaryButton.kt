@@ -16,6 +16,8 @@ import androidx.compose.ui.unit.dp
 import app.exmusic.core.ui.LocalAppearance
 import app.exmusic.core.ui.surface
 import app.exmusic.core.ui.utils.roundedShape
+import app.exmusic.exilonium.utils.performConfirmHaptic
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 
 @Composable
 fun PrimaryButton(
@@ -25,11 +27,15 @@ fun PrimaryButton(
     enabled: Boolean = true
 ) {
     val (colorPalette) = LocalAppearance.current
+    val haptic = rememberHapticFeedback()
 
     Box(
         modifier = modifier
             .clip(16.dp.roundedShape)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled) {
+                haptic.performConfirmHaptic()
+                onClick()
+            }
             .background(colorPalette.surface)
             .size(62.dp)
     ) {

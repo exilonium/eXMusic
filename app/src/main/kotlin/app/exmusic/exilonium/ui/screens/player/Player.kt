@@ -1,6 +1,5 @@
 package app.exmusic.exilonium.ui.screens.player
 
-import android.os.Build
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -61,11 +60,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -119,8 +116,12 @@ import app.exmusic.exilonium.utils.forceSeekToNext
 import app.exmusic.exilonium.utils.forceSeekToPrevious
 import app.exmusic.exilonium.utils.formatAsDuration
 import app.exmusic.exilonium.utils.medium
+import app.exmusic.exilonium.utils.performConfirmHaptic
+import app.exmusic.exilonium.utils.performDragEndHaptic
+import app.exmusic.exilonium.utils.performDragStartHaptic
 import app.exmusic.exilonium.utils.positionAndDurationState
 import app.exmusic.exilonium.utils.rememberEqualizerLauncher
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.rememberPipHandler
 import app.exmusic.exilonium.utils.seamlessPlay
 import app.exmusic.exilonium.utils.secondary
@@ -232,9 +233,7 @@ fun Player(
             val currentPosition by rememberUpdatedState(position)
             val currentDuration by rememberUpdatedState(duration)
             val currentBinder by rememberUpdatedState(binder)
-            val currentHapticFeedback by rememberUpdatedState(
-                LocalHapticFeedback.current.takeIf { AppearancePreferences.hapticFeedback }
-            )
+            val currentHapticFeedback by rememberUpdatedState(rememberHapticFeedback())
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -267,24 +266,18 @@ fun Player(
                         )
                     }
                     .pointerInput(Unit) {
-                        var lastTickStep = -1L
-                        val isApi34 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-                        val tickHaptic =
-                            if (isApi34) HapticFeedbackType.SegmentTick else HapticFeedbackType.TextHandleMove
-                        val dropHaptic = if (isApi34) HapticFeedbackType.GestureEnd else HapticFeedbackType.Confirm
                         detectDragGesturesAfterLongPress(
                             onDragStart = {
                                 if (currentDuration > 0L) {
                                     scrubPosition = currentPosition.coerceIn(0L, currentDuration)
-                                    lastTickStep = scrubPosition / 2_000L
                                     scrubbing = true
-                                    currentHapticFeedback?.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    currentHapticFeedback.performDragStartHaptic()
                                 }
                             },
                             onDragEnd = {
                                 if (scrubbing) {
                                     currentBinder?.player?.seekTo(scrubPosition)
-                                    currentHapticFeedback?.performHapticFeedback(dropHaptic)
+                                    currentHapticFeedback.performDragEndHaptic()
                                     scrubbing = false
                                 }
                             },
@@ -293,11 +286,6 @@ fun Player(
                             if (!scrubbing || currentDuration <= 0L) return@detectDragGesturesAfterLongPress
                             val delta = ((dragAmount.x / size.width) * currentDuration).roundToLong()
                             scrubPosition = (scrubPosition + delta).coerceIn(0L, currentDuration)
-                            val step = scrubPosition / 2_000L
-                            if (step != lastTickStep) {
-                                lastTickStep = step
-                                currentHapticFeedback?.performHapticFeedback(tickHaptic)
-                            }
                         }
                     }
                     .then(innerModifier)
@@ -391,6 +379,7 @@ fun Player(
                         modifier = Modifier
                             .clickable(
                                 onClick = {
+                                    currentHapticFeedback.performConfirmHaptic()
                                     if (shouldBePlaying) binder?.player?.pause()
                                     else {
                                         if (binder?.player?.playbackState == Player.STATE_IDLE) binder.player.prepare()

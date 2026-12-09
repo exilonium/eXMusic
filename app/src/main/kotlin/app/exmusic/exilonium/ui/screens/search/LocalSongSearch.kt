@@ -28,7 +28,10 @@ import app.exmusic.exilonium.ui.components.themed.InHistoryMediaItemMenu
 import app.exmusic.exilonium.ui.items.SongItem
 import app.exmusic.exilonium.utils.asMediaItem
 import app.exmusic.exilonium.utils.forcePlay
+import app.exmusic.exilonium.utils.performConfirmHaptic
+import app.exmusic.exilonium.utils.performTickHaptic
 import app.exmusic.exilonium.utils.playingSong
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.providers.innertube.models.NavigationEndpoint
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -44,6 +47,7 @@ fun LocalSongSearch(
 ) {
     val binder = LocalPlayerServiceBinder.current
     val menuState = LocalMenuState.current
+    val haptic = rememberHapticFeedback()
 
     var items by persistList<Song>("search/local/songs")
 
@@ -78,6 +82,7 @@ fun LocalSongSearch(
                     modifier = Modifier
                         .combinedClickable(
                             onLongClick = {
+                                haptic.performConfirmHaptic()
                                 menuState.display {
                                     InHistoryMediaItemMenu(
                                         song = song,
@@ -86,6 +91,7 @@ fun LocalSongSearch(
                                 }
                             },
                             onClick = {
+                                haptic.performTickHaptic()
                                 val mediaItem = song.asMediaItem
                                 binder?.stopRadio()
                                 binder?.player?.forcePlay(mediaItem)

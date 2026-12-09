@@ -79,6 +79,10 @@ import app.exmusic.exilonium.ui.screens.artistRoute
 import app.exmusic.exilonium.utils.bold
 import app.exmusic.exilonium.utils.forceSeekToNext
 import app.exmusic.exilonium.utils.forceSeekToPrevious
+import app.exmusic.exilonium.utils.performConfirmHaptic
+import app.exmusic.exilonium.utils.performTickHaptic
+import app.exmusic.exilonium.utils.performToggleHaptic
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.secondary
 import app.exmusic.exilonium.utils.semiBold
 import app.exmusic.exilonium.utils.toast
@@ -196,6 +200,7 @@ private fun ClassicControls(
         )
         Spacer(modifier = Modifier.weight(1f))
 
+        val haptic = rememberHapticFeedback()
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
@@ -204,7 +209,9 @@ private fun ClassicControls(
                 icon = if (likedAt == null) R.drawable.heart_outline else R.drawable.heart,
                 color = colorPalette.favoritesIcon,
                 onClick = {
-                    setLikedAt(if (likedAt == null) System.currentTimeMillis() else null)
+                    val liked = likedAt == null
+                    haptic.performToggleHaptic(liked)
+                    setLikedAt(if (liked) System.currentTimeMillis() else null)
                 },
                 modifier = Modifier
                     .weight(sideWeight)
@@ -227,6 +234,7 @@ private fun ClassicControls(
                 modifier = Modifier
                     .clip(playButtonRadius.roundedShape)
                     .clickable {
+                        haptic.performConfirmHaptic()
                         if (shouldBePlaying) binder.player.pause()
                         else {
                             if (binder.player.playbackState == Player.STATE_IDLE) binder.player.prepare()
@@ -262,7 +270,10 @@ private fun ClassicControls(
             if (sideWeight > 0.01f) IconButton(
                 icon = R.drawable.infinite,
                 enabled = trackLoopEnabled,
-                onClick = { trackLoopEnabled = !trackLoopEnabled },
+                onClick = {
+                    haptic.performToggleHaptic(!trackLoopEnabled)
+                    trackLoopEnabled = !trackLoopEnabled
+                },
                 modifier = Modifier
                     .weight(sideWeight)
                     .size(24.dp)
@@ -393,6 +404,7 @@ private fun SkipButton(
     offsetOnPress: Dp = DefaultOffset
 ) {
     val (colorPalette) = LocalAppearance.current
+    val haptic = rememberHapticFeedback()
 
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -409,7 +421,10 @@ private fun SkipButton(
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onClick
+                onClick = {
+                    haptic.performTickHaptic()
+                    onClick()
+                }
             )
             .offset {
                 IntOffset(x = offset.roundToPx(), y = 0)
@@ -425,11 +440,13 @@ private fun PlayButton(
 ) {
     val (colorPalette) = LocalAppearance.current
     val binder = LocalPlayerServiceBinder.current
+    val haptic = rememberHapticFeedback()
 
     Box(
         modifier = modifier
             .clip(radius.roundedShape)
             .clickable {
+                haptic.performConfirmHaptic()
                 if (shouldBePlaying) binder?.player?.pause() else {
                     if (binder?.player?.playbackState == Player.STATE_IDLE) binder.player.prepare()
                     binder?.player?.play()

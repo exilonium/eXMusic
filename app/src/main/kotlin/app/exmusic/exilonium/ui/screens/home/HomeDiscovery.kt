@@ -69,7 +69,10 @@ import app.exmusic.exilonium.utils.asMediaItem
 import app.exmusic.exilonium.utils.center
 import app.exmusic.exilonium.utils.color
 import app.exmusic.exilonium.utils.forcePlay
+import app.exmusic.exilonium.utils.performConfirmHaptic
+import app.exmusic.exilonium.utils.performTickHaptic
 import app.exmusic.exilonium.utils.playingSong
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.rememberSnapLayoutInfo
 import app.exmusic.exilonium.utils.secondary
 import app.exmusic.exilonium.utils.semiBold
@@ -107,6 +110,7 @@ fun HomeDiscovery(
         .padding(endPaddingValues)
 
     var discoverPage by persist<Result<Innertube.DiscoverPage>>("home/discovery")
+    val haptic = rememberHapticFeedback()
 
     LaunchedEffect(Unit) {
         if (discoverPage?.isSuccess != true) discoverPage = Innertube.discoverPage()
@@ -287,6 +291,7 @@ fun HomeDiscovery(
                                 modifier = Modifier
                                     .combinedClickable(
                                         onLongClick = {
+                                            haptic.performConfirmHaptic()
                                             menuState.display {
                                                 NonQueuedMediaItemMenu(
                                                     onDismiss = menuState::hide,
@@ -295,6 +300,7 @@ fun HomeDiscovery(
                                             }
                                         },
                                         onClick = {
+                                            haptic.performTickHaptic()
                                             val mediaItem = song.asMediaItem
                                             binder?.stopRadio()
                                             binder?.player?.forcePlay(mediaItem)

@@ -13,7 +13,10 @@ import app.exmusic.core.ui.LocalAppearance
 import app.exmusic.core.ui.utils.roundedShape
 import app.exmusic.exilonium.utils.disabled
 import app.exmusic.exilonium.utils.medium
+import app.exmusic.exilonium.utils.performConfirmHaptic
+import app.exmusic.exilonium.utils.performTickHaptic
 import app.exmusic.exilonium.utils.primary
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 
 @Composable
 fun DialogTextButton(
@@ -24,6 +27,7 @@ fun DialogTextButton(
     primary: Boolean = false
 ) {
     val (colorPalette, typography) = LocalAppearance.current
+    val haptic = rememberHapticFeedback()
 
     BasicText(
         text = text,
@@ -37,7 +41,10 @@ fun DialogTextButton(
         modifier = modifier
             .clip(36.dp.roundedShape)
             .background(if (primary) colorPalette.accent else Color.Transparent)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled) {
+                if (primary) haptic.performConfirmHaptic() else haptic.performTickHaptic()
+                onClick()
+            }
             .padding(horizontal = 20.dp, vertical = 16.dp)
     )
 }
