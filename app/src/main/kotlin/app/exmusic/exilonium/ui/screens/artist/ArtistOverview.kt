@@ -2,7 +2,6 @@ package app.exmusic.exilonium.ui.screens.artist
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,11 +43,9 @@ import app.exmusic.exilonium.ui.items.SongItem
 import app.exmusic.exilonium.ui.items.SongItemPlaceholder
 import app.exmusic.exilonium.utils.asMediaItem
 import app.exmusic.exilonium.utils.forcePlay
+import app.exmusic.exilonium.utils.hapticCombinedClickable
 import app.exmusic.exilonium.utils.medium
-import app.exmusic.exilonium.utils.performConfirmHaptic
-import app.exmusic.exilonium.utils.performTickHaptic
 import app.exmusic.exilonium.utils.playingSong
-import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.secondary
 import app.exmusic.exilonium.utils.semiBold
 import app.exmusic.providers.innertube.Innertube
@@ -75,7 +72,6 @@ fun ArtistOverview(
     val (colorPalette, typography) = LocalAppearance.current
     val binder = LocalPlayerServiceBinder.current
     val menuState = LocalMenuState.current
-    val haptic = rememberHapticFeedback()
     val windowInsets = LocalPlayerAwareWindowInsets.current
 
     val endPaddingValues = windowInsets.only(WindowInsetsSides.End).asPaddingValues()
@@ -148,9 +144,8 @@ fun ArtistOverview(
                             song = song,
                             thumbnailSize = Dimensions.thumbnails.song,
                             modifier = Modifier
-                                .combinedClickable(
+                                .hapticCombinedClickable(
                                     onLongClick = {
-                                        haptic.performConfirmHaptic()
                                         menuState.display {
                                             NonQueuedMediaItemMenu(
                                                 onDismiss = menuState::hide,
@@ -159,7 +154,6 @@ fun ArtistOverview(
                                         }
                                     },
                                     onClick = {
-                                        haptic.performTickHaptic()
                                         val mediaItem = song.asMediaItem
                                         binder?.stopRadio()
                                         binder?.player?.forcePlay(mediaItem)

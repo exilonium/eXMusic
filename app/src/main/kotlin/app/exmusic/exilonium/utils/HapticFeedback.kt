@@ -1,7 +1,10 @@
 package app.exmusic.exilonium.utils
 
 import android.os.Build
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -10,6 +13,26 @@ import app.exmusic.exilonium.preferences.AppearancePreferences
 @Composable
 fun rememberHapticFeedback(): HapticFeedback? =
     LocalHapticFeedback.current.takeIf { AppearancePreferences.hapticFeedback }
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun Modifier.hapticCombinedClickable(
+    onLongClick: () -> Unit,
+    onClick: () -> Unit
+): Modifier {
+    val haptic = rememberHapticFeedback()
+    return combinedClickable(
+        hapticFeedbackEnabled = false,
+        onLongClick = {
+            haptic.performConfirmHaptic()
+            onLongClick()
+        },
+        onClick = {
+            haptic.performTickHaptic()
+            onClick()
+        }
+    )
+}
 
 fun HapticFeedback?.performToggleHaptic(enabled: Boolean) {
     if (this == null) return

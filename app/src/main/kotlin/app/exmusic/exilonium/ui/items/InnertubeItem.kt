@@ -3,7 +3,6 @@ package app.exmusic.exilonium.ui.items
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.CircleShape
@@ -24,9 +23,7 @@ import app.exmusic.exilonium.ui.components.LocalMenuState
 import app.exmusic.exilonium.ui.components.themed.NonQueuedMediaItemMenu
 import app.exmusic.exilonium.utils.asMediaItem
 import app.exmusic.exilonium.utils.forcePlay
-import app.exmusic.exilonium.utils.performConfirmHaptic
-import app.exmusic.exilonium.utils.performTickHaptic
-import app.exmusic.exilonium.utils.rememberHapticFeedback
+import app.exmusic.exilonium.utils.hapticCombinedClickable
 import app.exmusic.providers.innertube.Innertube
 import app.exmusic.providers.innertube.models.NavigationEndpoint
 import coil3.compose.AsyncImage
@@ -53,14 +50,13 @@ fun InnertubeItem(
 ) {
     val binder = LocalPlayerServiceBinder.current
     val menuState = LocalMenuState.current
-    val haptic = rememberHapticFeedback()
 
+    @Composable
     fun playable(
         mediaItem: () -> MediaItem,
         endpoint: () -> NavigationEndpoint.Endpoint.Watch?
-    ) = modifier.combinedClickable(
+    ) = modifier.hapticCombinedClickable(
         onLongClick = {
-            haptic.performConfirmHaptic()
             menuState.display {
                 NonQueuedMediaItemMenu(
                     onDismiss = menuState::hide,
@@ -69,7 +65,6 @@ fun InnertubeItem(
             }
         },
         onClick = {
-            haptic.performTickHaptic()
             binder?.stopRadio()
             binder?.player?.forcePlay(mediaItem())
             binder?.setupRadio(endpoint())

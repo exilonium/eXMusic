@@ -1,7 +1,6 @@
 package app.exmusic.exilonium.ui.screens.album
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -36,10 +35,8 @@ import app.exmusic.exilonium.utils.asMediaItem
 import app.exmusic.exilonium.utils.enqueue
 import app.exmusic.exilonium.utils.forcePlayAtIndex
 import app.exmusic.exilonium.utils.forcePlayFromBeginning
-import app.exmusic.exilonium.utils.performConfirmHaptic
-import app.exmusic.exilonium.utils.performTickHaptic
+import app.exmusic.exilonium.utils.hapticCombinedClickable
 import app.exmusic.exilonium.utils.playingSong
-import app.exmusic.exilonium.utils.rememberHapticFeedback
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 
@@ -63,7 +60,6 @@ fun AlbumSongs(
     val binder = LocalPlayerServiceBinder.current
     val menuState = LocalMenuState.current
     val lazyListState = rememberLazyListState()
-    val haptic = rememberHapticFeedback()
 
     val (currentMediaId, playing) = playingSong(binder)
 
@@ -112,9 +108,8 @@ fun AlbumSongs(
                     song = song,
                     index = index,
                     thumbnailSize = Dimensions.thumbnails.song,
-                    modifier = Modifier.combinedClickable(
+                    modifier = Modifier.hapticCombinedClickable(
                         onLongClick = {
-                            haptic.performConfirmHaptic()
                             menuState.display {
                                 NonQueuedMediaItemMenu(
                                     onDismiss = menuState::hide,
@@ -123,7 +118,6 @@ fun AlbumSongs(
                             }
                         },
                         onClick = {
-                            haptic.performTickHaptic()
                             binder?.stopRadio()
                             binder?.player?.forcePlayAtIndex(
                                 items = songs.map(Song::asMediaItem),

@@ -1,7 +1,6 @@
 package app.exmusic.exilonium.ui.screens.artist
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -40,10 +39,8 @@ import app.exmusic.exilonium.utils.asMediaItem
 import app.exmusic.exilonium.utils.enqueue
 import app.exmusic.exilonium.utils.forcePlayAtIndex
 import app.exmusic.exilonium.utils.forcePlayFromBeginning
-import app.exmusic.exilonium.utils.performConfirmHaptic
-import app.exmusic.exilonium.utils.performTickHaptic
+import app.exmusic.exilonium.utils.hapticCombinedClickable
 import app.exmusic.exilonium.utils.playingSong
-import app.exmusic.exilonium.utils.rememberHapticFeedback
 
 @Composable
 fun ArtistLocalSongs(
@@ -55,7 +52,6 @@ fun ArtistLocalSongs(
     val binder = LocalPlayerServiceBinder.current
     val (colorPalette) = LocalAppearance.current
     val menuState = LocalMenuState.current
-    val haptic = rememberHapticFeedback()
 
     var songs by persist<List<Song>?>("artist/$browseId/localSongs")
 
@@ -105,9 +101,8 @@ fun ArtistLocalSongs(
                         key = { _, song -> song.id }
                     ) { index, song ->
                         SongItem(
-                            modifier = Modifier.combinedClickable(
+                            modifier = Modifier.hapticCombinedClickable(
                                 onLongClick = {
-                                    haptic.performConfirmHaptic()
                                     menuState.display {
                                         NonQueuedMediaItemMenu(
                                             onDismiss = menuState::hide,
@@ -116,7 +111,6 @@ fun ArtistLocalSongs(
                                     }
                                 },
                                 onClick = {
-                                    haptic.performTickHaptic()
                                     binder?.stopRadio()
                                     binder?.player?.forcePlayAtIndex(
                                         items = songs.map(Song::asMediaItem),

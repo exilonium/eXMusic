@@ -3,7 +3,6 @@ package app.exmusic.exilonium.ui.screens.home
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -69,10 +68,8 @@ import app.exmusic.exilonium.utils.asMediaItem
 import app.exmusic.exilonium.utils.center
 import app.exmusic.exilonium.utils.forcePlayAtIndex
 import app.exmusic.exilonium.utils.forcePlayFromBeginning
-import app.exmusic.exilonium.utils.performConfirmHaptic
-import app.exmusic.exilonium.utils.performTickHaptic
+import app.exmusic.exilonium.utils.hapticCombinedClickable
 import app.exmusic.exilonium.utils.playingSong
-import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.rememberSnapLayoutInfo
 import app.exmusic.exilonium.utils.secondary
 import app.exmusic.exilonium.utils.semiBold
@@ -122,7 +119,6 @@ fun QuickPicks(
     val binder = LocalPlayerServiceBinder.current
     val menuState = LocalMenuState.current
     val windowInsets = LocalPlayerAwareWindowInsets.current
-    val haptic = rememberHapticFeedback()
 
     var seed by persist<Song?>("home/quickPicksSeed")
     var picks by persist<List<Song>?>("home/quickPicks")
@@ -309,9 +305,8 @@ fun QuickPicks(
                             thumbnailSize = Dimensions.thumbnails.song,
                             enableSwipe = false,
                             modifier = Modifier
-                                .combinedClickable(
+                                .hapticCombinedClickable(
                                     onLongClick = {
-                                        haptic.performConfirmHaptic()
                                         menuState.display {
                                             NonQueuedMediaItemMenu(
                                                 onDismiss = menuState::hide,
@@ -328,7 +323,6 @@ fun QuickPicks(
                                         }
                                     },
                                     onClick = {
-                                        haptic.performTickHaptic()
                                         val index = songs.indexOfFirst { it.id == song.id }
                                         binder?.stopRadio()
                                         binder?.player?.forcePlayAtIndex(

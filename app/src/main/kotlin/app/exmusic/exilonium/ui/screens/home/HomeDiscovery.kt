@@ -2,7 +2,6 @@ package app.exmusic.exilonium.ui.screens.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,10 +68,8 @@ import app.exmusic.exilonium.utils.asMediaItem
 import app.exmusic.exilonium.utils.center
 import app.exmusic.exilonium.utils.color
 import app.exmusic.exilonium.utils.forcePlay
-import app.exmusic.exilonium.utils.performConfirmHaptic
-import app.exmusic.exilonium.utils.performTickHaptic
+import app.exmusic.exilonium.utils.hapticCombinedClickable
 import app.exmusic.exilonium.utils.playingSong
-import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.rememberSnapLayoutInfo
 import app.exmusic.exilonium.utils.secondary
 import app.exmusic.exilonium.utils.semiBold
@@ -110,7 +107,6 @@ fun HomeDiscovery(
         .padding(endPaddingValues)
 
     var discoverPage by persist<Result<Innertube.DiscoverPage>>("home/discovery")
-    val haptic = rememberHapticFeedback()
 
     LaunchedEffect(Unit) {
         if (discoverPage?.isSuccess != true) discoverPage = Innertube.discoverPage()
@@ -289,9 +285,8 @@ fun HomeDiscovery(
                                 thumbnailSize = Dimensions.thumbnails.song,
                                 enableSwipe = false,
                                 modifier = Modifier
-                                    .combinedClickable(
+                                    .hapticCombinedClickable(
                                         onLongClick = {
-                                            haptic.performConfirmHaptic()
                                             menuState.display {
                                                 NonQueuedMediaItemMenu(
                                                     onDismiss = menuState::hide,
@@ -300,7 +295,6 @@ fun HomeDiscovery(
                                             }
                                         },
                                         onClick = {
-                                            haptic.performTickHaptic()
                                             val mediaItem = song.asMediaItem
                                             binder?.stopRadio()
                                             binder?.player?.forcePlay(mediaItem)

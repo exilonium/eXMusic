@@ -2,7 +2,6 @@ package app.exmusic.exilonium.ui.screens.builtinplaylist
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Spacer
@@ -61,10 +60,8 @@ import app.exmusic.exilonium.utils.asMediaItem
 import app.exmusic.exilonium.utils.enqueue
 import app.exmusic.exilonium.utils.forcePlayAtIndex
 import app.exmusic.exilonium.utils.forcePlayFromBeginning
-import app.exmusic.exilonium.utils.performConfirmHaptic
-import app.exmusic.exilonium.utils.performTickHaptic
+import app.exmusic.exilonium.utils.hapticCombinedClickable
 import app.exmusic.exilonium.utils.playingSong
-import app.exmusic.exilonium.utils.rememberHapticFeedback
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.cancellable
@@ -84,7 +81,6 @@ fun BuiltInPlaylistSongs(
     val binder = LocalPlayerServiceBinder.current
     val menuState = LocalMenuState.current
     val scope = rememberCoroutineScope()
-    val haptic = rememberHapticFeedback()
     val snackbarHostState = remember { SnackbarHostState() }
     val removedFromHistoryText = stringResource(R.string.removed_from_history)
     val undoText = stringResource(R.string.undo)
@@ -236,9 +232,8 @@ fun BuiltInPlaylistSongs(
                 SongItem(
                     modifier = Modifier
                         .animateItem()
-                        .combinedClickable(
+                        .hapticCombinedClickable(
                             onLongClick = {
-                                haptic.performConfirmHaptic()
                                 menuState.display {
                                     when (builtInPlaylist) {
                                         BuiltInPlaylist.Offline -> InHistoryMediaItemMenu(
@@ -264,7 +259,6 @@ fun BuiltInPlaylistSongs(
                                 }
                             },
                             onClick = {
-                                haptic.performTickHaptic()
                                 binder?.stopRadio()
                                 binder?.player?.forcePlayAtIndex(
                                     items = songs.map(Song::asMediaItem),

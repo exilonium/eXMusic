@@ -1,7 +1,6 @@
 package app.exmusic.exilonium.ui.screens.searchresult
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -37,10 +36,8 @@ import app.exmusic.exilonium.ui.screens.artistRoute
 import app.exmusic.exilonium.ui.screens.playlistRoute
 import app.exmusic.exilonium.utils.asMediaItem
 import app.exmusic.exilonium.utils.forcePlay
-import app.exmusic.exilonium.utils.performConfirmHaptic
-import app.exmusic.exilonium.utils.performTickHaptic
+import app.exmusic.exilonium.utils.hapticCombinedClickable
 import app.exmusic.exilonium.utils.playingSong
-import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.providers.innertube.Innertube
 import app.exmusic.providers.innertube.models.bodies.ContinuationBody
 import app.exmusic.providers.innertube.models.bodies.SearchBody
@@ -53,7 +50,6 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
     val persistMap = LocalPersistMap.current
     val binder = LocalPlayerServiceBinder.current
     val menuState = LocalMenuState.current
-    val haptic = rememberHapticFeedback()
 
     val saveableStateHolder = rememberSaveableStateHolder()
 
@@ -122,9 +118,8 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
                                 SongItem(
                                     song = song,
                                     thumbnailSize = Dimensions.thumbnails.song,
-                                    modifier = Modifier.combinedClickable(
+                                    modifier = Modifier.hapticCombinedClickable(
                                         onLongClick = {
-                                            haptic.performConfirmHaptic()
                                             menuState.display {
                                                 NonQueuedMediaItemMenu(
                                                     onDismiss = menuState::hide,
@@ -133,7 +128,6 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
                                             }
                                         },
                                         onClick = {
-                                            haptic.performTickHaptic()
                                             binder?.stopRadio()
                                             binder?.player?.forcePlay(song.asMediaItem)
                                             binder?.setupRadio(song.info?.endpoint)
@@ -233,9 +227,8 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
                                     video = video,
                                     thumbnailWidth = 128.dp,
                                     thumbnailHeight = 72.dp,
-                                    modifier = Modifier.combinedClickable(
+                                    modifier = Modifier.hapticCombinedClickable(
                                         onLongClick = {
-                                            haptic.performConfirmHaptic()
                                             menuState.display {
                                                 NonQueuedMediaItemMenu(
                                                     mediaItem = video.asMediaItem,
@@ -244,7 +237,6 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
                                             }
                                         },
                                         onClick = {
-                                            haptic.performTickHaptic()
                                             binder?.stopRadio()
                                             binder?.player?.forcePlay(video.asMediaItem)
                                             binder?.setupRadio(video.info?.endpoint)

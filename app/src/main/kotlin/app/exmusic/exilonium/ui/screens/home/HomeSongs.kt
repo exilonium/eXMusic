@@ -6,7 +6,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -80,10 +79,8 @@ import app.exmusic.exilonium.utils.center
 import app.exmusic.exilonium.utils.color
 import app.exmusic.exilonium.utils.forcePlayAtIndex
 import app.exmusic.exilonium.utils.formatted
-import app.exmusic.exilonium.utils.performConfirmHaptic
-import app.exmusic.exilonium.utils.performTickHaptic
+import app.exmusic.exilonium.utils.hapticCombinedClickable
 import app.exmusic.exilonium.utils.playingSong
-import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.secondary
 import app.exmusic.exilonium.utils.semiBold
 import kotlinx.collections.immutable.toPersistentList
@@ -129,7 +126,6 @@ fun HomeSongs(
     val menuState = LocalMenuState.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
-    val haptic = rememberHapticFeedback()
 
     var filter: String? by rememberSaveable { mutableStateOf(null) }
     var items by persistList<Song>("home/songs")
@@ -248,9 +244,8 @@ fun HomeSongs(
 
                 SongItem(
                     modifier = Modifier
-                        .combinedClickable(
+                        .hapticCombinedClickable(
                             onLongClick = {
-                                haptic.performConfirmHaptic()
                                 keyboardController?.hide()
                                 menuState.display {
                                     InHistoryMediaItemMenu(
@@ -261,7 +256,6 @@ fun HomeSongs(
                                 }
                             },
                             onClick = {
-                                haptic.performTickHaptic()
                                 keyboardController?.hide()
                                 binder?.stopRadio()
                                 binder?.player?.forcePlayAtIndex(
