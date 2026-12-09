@@ -42,10 +42,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -58,10 +60,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -129,7 +131,6 @@ import app.exmusic.exilonium.ui.components.themed.MenuEntry
 import app.exmusic.exilonium.ui.components.themed.TextField
 import app.exmusic.exilonium.ui.components.themed.TextFieldDialog
 import app.exmusic.exilonium.ui.components.themed.TextPlaceholder
-import app.exmusic.exilonium.ui.components.themed.ValueSelectorDialogBody
 import app.exmusic.exilonium.ui.modifiers.verticalFadingEdge
 import app.exmusic.exilonium.utils.DisposableListener
 import app.exmusic.exilonium.utils.LyricSentence
@@ -143,9 +144,11 @@ import app.exmusic.exilonium.utils.center
 import app.exmusic.exilonium.utils.color
 import app.exmusic.exilonium.utils.isInPip
 import app.exmusic.exilonium.utils.medium
+import app.exmusic.exilonium.utils.performConfirmHaptic
 import app.exmusic.exilonium.utils.performTickHaptic
 import app.exmusic.exilonium.utils.performToggleHaptic
 import app.exmusic.exilonium.utils.rememberHapticFeedback
+import app.exmusic.exilonium.utils.secondary
 import app.exmusic.exilonium.utils.semiBold
 import app.exmusic.exilonium.utils.toast
 import app.exmusic.providers.innertube.Innertube
@@ -615,6 +618,8 @@ fun Lyrics(
                         val hasFixed = !currentLyrics?.fixed.isNullOrBlank()
                         val isWordSynced = hasSynced &&
                             SynchronizedLyricsParser.hasWordSync(currentLyrics.synced.orEmpty())
+                        val isManuallyPickedSynced =
+                            currentLyrics?.synced?.startsWith(MANUAL_SYNC_TAG) == true
 
                         if (currentLyrics != null) {
                             withContext(Dispatchers.Main) {
@@ -627,7 +632,8 @@ fun Lyrics(
                         val missingLyrics = !hasFixed || !hasSynced
                         val missingWordSync = shouldShowSynchronizedLyrics &&
                             isWordSyncedEnabled &&
-                            !isWordSynced
+                            !isWordSynced &&
+                            !isManuallyPickedSynced
                         val needsFetch = (!shouldUpdateLyrics && currentLyrics == null) ||
                             (shouldUpdateLyrics && (missingLyrics || missingWordSync))
 
@@ -652,7 +658,7 @@ fun Lyrics(
                             else it
                         }
 
-                        val youLySynced = if (!isWordSynced && isWordSyncedEnabled) {
+                        val youLySynced = if (!isWordSynced && !isManuallyPickedSynced && isWordSyncedEnabled) {
                             LyricsPlus.fetchLyrics(
                                 title = title,
                                 artist = artist,
@@ -782,35 +788,62 @@ fun Lyrics(
         }
     }
 
-    if (picking && shouldShowSynchronizedLyrics) {
-        var query by rememberSaveable {
-            mutableStateOf(
-                currentMediaMetadataProvider().title?.toString().orEmpty().let {
-                    if (mediaId.startsWith(LOCAL_KEY_PREFIX)) it
-                        .substringBeforeLast('.')
-                        .trim()
-                    else it
-                }
-            )
+    if (picking) {
+        val mediaMetadata = currentMediaMetadataProvider()
+        val defaultQuery = mediaMetadata.title?.toString().orEmpty().let {
+            if (mediaId.startsWith(LOCAL_KEY_PREFIX)) it
+                .substringBeforeLast('.')
+                .trim()
+            else it
+        }
+        var query by rememberSaveable { mutableStateOf(defaultQuery) }
+        val durationMs = currentDurationProvider()
+        val durationSeconds = if (durationMs != C.TIME_UNSET) durationMs / 1000 else 0L
+        val initialTab = when {
+            !shouldShowSynchronizedLyrics -> LyricsMode.UNSYNC
+            isWordSyncedEnabled -> LyricsMode.WORD_SYNC
+            else -> LyricsMode.LINE_SYNC
         }
 
-        LrcLibSearchDialog(
+        fun savePickedLyrics(
+            fixed: String? = lyrics?.fixed,
+            synced: String? = lyrics?.synced,
+            showSynced: Boolean
+        ) {
+            runCatching {
+                transaction {
+                    currentEnsureSongInserted()
+                    Database.upsert(
+                        Lyrics(
+                            songId = mediaId,
+                            fixed = fixed,
+                            synced = synced
+                        )
+                    )
+                }
+            }.let { }
+            setShouldShowSynchronizedLyrics(showSynced)
+        }
+
+        PickLyricsDialog(
             query = query,
             setQuery = { query = it },
+            defaultQuery = defaultQuery,
+            artist = mediaMetadata.artist?.toString().orEmpty(),
+            durationSeconds = durationSeconds,
+            videoId = mediaId.takeUnless { it.startsWith(LOCAL_KEY_PREFIX) },
+            initialTab = initialTab,
             onDismiss = { picking = false },
-            onPick = {
-                runCatching {
-                    transaction {
-                        Database.upsert(
-                            Lyrics(
-                                songId = mediaId,
-                                fixed = lyrics?.fixed,
-                                synced = it.syncedLyrics
-                            )
-                        )
-                    }
-                }.let { }
-            }
+            onSelectWordSync = { savePickedLyrics(synced = it, showSynced = true) },
+            onSelectSync = { track ->
+                val rawSynced = track.syncedLyrics.orEmpty()
+                val taggedSynced = if (
+                    SynchronizedLyricsParser.hasWordSync(rawSynced) ||
+                    rawSynced.startsWith(MANUAL_SYNC_TAG)
+                ) rawSynced else "$MANUAL_SYNC_TAG\n$rawSynced"
+                savePickedLyrics(synced = taggedSynced, showSynced = true)
+            },
+            onSelectUnsync = { savePickedLyrics(fixed = it.plainLyrics, showSynced = false) }
         )
     }
 
@@ -1555,15 +1588,16 @@ fun Lyrics(
                                         }
                                     )
 
+                                    MenuEntry(
+                                        icon = R.drawable.download,
+                                        text = stringResource(R.string.pick_lyrics),
+                                        onClick = {
+                                            menuState.hide()
+                                            picking = true
+                                        }
+                                    )
+
                                     if (shouldShowSynchronizedLyrics) {
-                                        MenuEntry(
-                                            icon = R.drawable.download,
-                                            text = stringResource(R.string.pick_from_lrclib),
-                                            onClick = {
-                                                menuState.hide()
-                                                picking = true
-                                            }
-                                        )
                                         MenuEntry(
                                             icon = R.drawable.play_skip_forward,
                                             text = stringResource(R.string.set_lyrics_start_offset),
@@ -1793,85 +1827,272 @@ fun LyricsOffsetDialog(
     }
 }
 
+private const val MANUAL_SYNC_TAG = "[re:exmusic-picked]"
+
 @Composable
-fun LrcLibSearchDialog(
+fun PickLyricsDialog(
     query: String,
     setQuery: (String) -> Unit,
+    defaultQuery: String,
+    artist: String,
+    durationSeconds: Long,
+    videoId: String?,
+    initialTab: LyricsMode,
     onDismiss: () -> Unit,
-    onPick: (Track) -> Unit,
+    onSelectWordSync: (String) -> Unit,
+    onSelectSync: (Track) -> Unit,
+    onSelectUnsync: (Track) -> Unit,
     modifier: Modifier = Modifier
 ) = DefaultDialog(
     onDismiss = onDismiss,
     horizontalPadding = 0.dp,
     modifier = modifier
 ) {
-    val (_, typography) = LocalAppearance.current
+    val (colorPalette, typography, _, thumbnailShape) = LocalAppearance.current
+    val haptic = rememberHapticFeedback()
 
-    val tracks = remember { mutableStateListOf<Track>() }
+    var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
+    var tracks by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var wordSyncedMatches by remember { mutableStateOf<List<LyricsPlus.WordSyncMatch>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf(false) }
+    var clearNonce by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(query) {
-        loading = true
-        error = false
-
-        delay(1000.milliseconds)
-
-        LrcLib.lyrics(
-            query = query,
-            synced = true
-        )?.onSuccess { newTracks ->
-            tracks.clear()
-            tracks.addAll(newTracks.filter { !it.syncedLyrics.isNullOrBlank() })
+    LaunchedEffect(query, selectedTab) {
+        if (query.isBlank()) {
+            tracks = emptyList()
+            wordSyncedMatches = emptyList()
             loading = false
             error = false
-        }?.onFailure {
-            loading = false
-            error = true
-            it.printStackTrace()
-        } ?: run { loading = false }
+            return@LaunchedEffect
+        }
+
+        loading = true
+        error = false
+        tracks = emptyList()
+        wordSyncedMatches = emptyList()
+
+        delay(if (query == defaultQuery) 150.milliseconds else 450.milliseconds)
+
+        when (selectedTab) {
+            LyricsMode.WORD_SYNC -> {
+                val useMetadata = query.trim().equals(defaultQuery.trim(), ignoreCase = true)
+                val matches = LyricsPlus.fetchAllLyrics(
+                    title = query.trim(),
+                    artist = if (useMetadata) artist else "",
+                    durationSeconds = if (useMetadata) durationSeconds else 0L,
+                    videoId = if (useMetadata) videoId else null
+                )
+                wordSyncedMatches = matches
+                loading = false
+                error = matches.isEmpty()
+            }
+
+            LyricsMode.LINE_SYNC,
+            LyricsMode.UNSYNC -> {
+                val isSyncedTab = selectedTab == LyricsMode.LINE_SYNC
+                LrcLib.lyrics(
+                    query = query.trim(),
+                    synced = isSyncedTab
+                )?.onSuccess { newTracks ->
+                    tracks = newTracks.filter {
+                        if (isSyncedTab) !it.syncedLyrics.isNullOrBlank()
+                        else !it.plainLyrics.isNullOrBlank()
+                    }
+                    loading = false
+                    error = false
+                }?.onFailure {
+                    loading = false
+                    error = true
+                    it.printStackTrace()
+                } ?: run { loading = false }
+            }
+        }
     }
 
-    TextField(
-        initialText = query,
-        onValueChange = setQuery,
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp),
-        lineLimits = TextFieldLineLimits.SingleLine
+            .padding(horizontal = 24.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            key(clearNonce) {
+                TextField(
+                    initialText = query,
+                    onValueChange = setQuery,
+                    hintText = "Search song or artist",
+                    modifier = Modifier.fillMaxWidth(),
+                    lineLimits = TextFieldLineLimits.SingleLine
+                )
+            }
+        }
+        if (query.isNotEmpty()) Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(20.dp)
+                .clip(thumbnailShape)
+                .clickable {
+                    haptic.performTickHaptic()
+                    setQuery("")
+                    clearNonce++
+                }
+        ) {
+            Image(
+                painter = painterResource(R.drawable.close),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(colorPalette.textSecondary),
+                modifier = Modifier.size(13.dp)
+            )
+        }
+    }
+    Spacer(modifier = Modifier.height(12.dp))
+
+    val tabs = listOf(
+        LyricsMode.WORD_SYNC to "Word-sync",
+        LyricsMode.LINE_SYNC to "Sync",
+        LyricsMode.UNSYNC to "Unsync"
     )
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+    ) {
+        tabs.forEach { (tab, label) ->
+            val selected = selectedTab == tab
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(thumbnailShape)
+                    .background(
+                        if (selected) colorPalette.accent else colorPalette.background0,
+                        thumbnailShape
+                    )
+                    .clickable {
+                        haptic.performTickHaptic()
+                        selectedTab = tab
+                    }
+                    .padding(vertical = 8.dp, horizontal = 4.dp)
+            ) {
+                BasicText(
+                    text = label,
+                    style = typography.xxs.medium.center.copy(
+                        color = if (selected) colorPalette.onAccent else colorPalette.textSecondary
+                    ),
+                    maxLines = 1
+                )
+            }
+        }
+    }
     Spacer(modifier = Modifier.height(8.dp))
 
-    when {
-        loading -> CircularProgressIndicator(
-            modifier = Modifier.align(Alignment.CenterHorizontally)
-        )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 160.dp, max = 300.dp)
+    ) {
+        val isEmpty = if (selectedTab == LyricsMode.WORD_SYNC) wordSyncedMatches.isEmpty() else tracks.isEmpty()
+        when {
+            loading -> CircularProgressIndicator(
+                modifier = Modifier.align(Alignment.Center)
+            )
 
-        error || tracks.isEmpty() -> BasicText(
-            text = stringResource(R.string.no_lyrics_found),
-            style = typography.s.semiBold.center,
-            modifier = Modifier
-                .padding(all = 24.dp)
-                .align(Alignment.CenterHorizontally)
-        )
+            error || isEmpty -> BasicText(
+                text = stringResource(R.string.no_lyrics_found),
+                style = typography.xs.semiBold.center.secondary,
+                modifier = Modifier
+                    .padding(all = 24.dp)
+                    .align(Alignment.Center)
+            )
 
-        else -> ValueSelectorDialogBody(
-            onDismiss = onDismiss,
-            title = stringResource(R.string.choose_lyric_track),
-            selectedValue = null,
-            values = tracks.toImmutableList(),
-            onValueSelect = {
-                transaction {
-                    onPick(it)
-                    onDismiss()
+            selectedTab == LyricsMode.WORD_SYNC -> LazyColumn(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(wordSyncedMatches) { match ->
+                    val preview = remember(match.lyrics) {
+                        SynchronizedLyricsParser.extractPlainText(match.lyrics)
+                            ?.lineSequence()
+                            ?.firstOrNull { it.isNotBlank() }
+                            .orEmpty()
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                haptic.performConfirmHaptic()
+                                onSelectWordSync(match.lyrics)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 24.dp, vertical = 12.dp)
+                    ) {
+                        BasicText(
+                            text = if (match.isWordSynced) "${match.source} • Word-sync" else match.source,
+                            style = typography.xs.medium
+                        )
+                        if (preview.isNotBlank()) BasicText(
+                            text = preview,
+                            style = typography.xxs.secondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-            },
-            valueText = {
-                "${it.artistName} - ${it.trackName} (${
-                    it.duration.seconds.toComponents { minutes, seconds, _ ->
+            }
+
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(tracks) { track ->
+                    val durationLabel = track.duration.seconds.toComponents { minutes, seconds, _ ->
                         "$minutes:${seconds.toString().padStart(2, '0')}"
                     }
-                })"
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                haptic.performConfirmHaptic()
+                                if (selectedTab == LyricsMode.LINE_SYNC) {
+                                    onSelectSync(track)
+                                } else {
+                                    onSelectUnsync(track)
+                                }
+                                onDismiss()
+                            }
+                            .padding(horizontal = 24.dp, vertical = 12.dp)
+                    ) {
+                        BasicText(
+                            text = track.trackName,
+                            style = typography.xs.medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        BasicText(
+                            text = "${track.artistName} • $durationLabel",
+                            style = typography.xxs.secondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+    Spacer(modifier = Modifier.height(8.dp))
+    Row(
+        horizontalArrangement = Arrangement.End,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+    ) {
+        DialogTextButton(
+            text = stringResource(R.string.cancel),
+            onClick = {
+                haptic.performTickHaptic()
+                onDismiss()
             }
         )
     }

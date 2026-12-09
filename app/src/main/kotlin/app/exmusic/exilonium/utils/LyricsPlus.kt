@@ -1,6 +1,7 @@
 package app.exmusic.exilonium.utils
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -346,6 +347,40 @@ object LyricsPlus {
                 }
             }
             wordSynced ?: fallback
+        }
+    }
+
+    data class WordSyncMatch(
+        val source: String,
+        val lyrics: String,
+        val isWordSynced: Boolean
+    )
+
+    suspend fun fetchAllLyrics(
+        title: String,
+        artist: String,
+        durationSeconds: Long = 0L,
+        videoId: String? = null
+    ): List<WordSyncMatch> = withContext(Dispatchers.IO) {
+        coroutineScope {
+            val kpoe = async { fetchKpoe(title, artist, durationSeconds)?.let { "KPoe" to it } }
+            val lrcredMatch = async {
+                fetchLrcRedMatch(title, artist, durationSeconds)?.let { "LRCRed Match" to it }
+            }
+            val lrcred = async { fetchLrcred(title, artist, durationSeconds)?.let { "LRCRed" to it } }
+            val unison = async {
+                if (!videoId.isNullOrBlank()) fetchUnison(videoId)?.let { "Unison" to it } else null
+            }
+            listOfNotNull(kpoe.await(), lrcredMatch.await(), lrcred.await(), unison.await())
+                .distinctBy { it.second }
+                .map { (source, raw) ->
+                    WordSyncMatch(
+                        source = source,
+                        lyrics = raw,
+                        isWordSynced = SynchronizedLyricsParser.hasWordSync(raw)
+                    )
+                }
+                .sortedByDescending { it.isWordSynced }
         }
     }
 }
