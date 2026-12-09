@@ -428,8 +428,22 @@ fun Player(
         var isShowingStatsForNerds by rememberSaveable { mutableStateOf(false) }
         var isShowingLyricsDialog by rememberSaveable { mutableStateOf(false) }
         var hideLyricsControls by rememberSaveable(isShowingLyricsDialog) { mutableStateOf(false) }
-        LaunchedEffect(isShowingLyricsDialog, hideLyricsControls, shouldBePlaying) {
-            if (isShowingLyricsDialog && !hideLyricsControls && shouldBePlaying) {
+        val playerBottomSheetState = rememberBottomSheetState(
+            dismissedBound = 64.dp + horizontalBottomPaddingValues.calculateBottomPadding(),
+            expandedBound = layoutState.expandedBound
+        )
+        LaunchedEffect(
+            isShowingLyricsDialog,
+            hideLyricsControls,
+            shouldBePlaying,
+            playerBottomSheetState.collapsed
+        ) {
+            if (
+                isShowingLyricsDialog &&
+                !hideLyricsControls &&
+                shouldBePlaying &&
+                playerBottomSheetState.collapsed
+            ) {
                 delay(4000L)
                 hideLyricsControls = true
             }
@@ -438,11 +452,6 @@ fun Player(
             targetValue = if (isShowingLyricsDialog) 1f else 0f,
             animationSpec = tween(280, easing = FastOutSlowInEasing),
             label = "lyricsProgress"
-        )
-
-        val playerBottomSheetState = rememberBottomSheetState(
-            dismissedBound = 64.dp + horizontalBottomPaddingValues.calculateBottomPadding(),
-            expandedBound = layoutState.expandedBound
         )
 
         if (AppearancePreferences.aurora) AuroraBackground(
@@ -618,7 +627,11 @@ fun Player(
         )
 
         val controlsWeight by animateFloatAsState(
-            targetValue = if (isShowingLyricsDialog && hideLyricsControls) 0.001f else 1f,
+            targetValue = if (
+                isShowingLyricsDialog &&
+                hideLyricsControls &&
+                playerBottomSheetState.collapsed
+            ) 0.001f else 1f,
             animationSpec = tween(280, easing = FastOutSlowInEasing),
             label = "controlsWeight"
         )
