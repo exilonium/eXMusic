@@ -1,12 +1,20 @@
 package app.exmusic.exilonium.ui.screens.player
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -15,6 +23,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.exmusic.exilonium.utils.LyricSentence
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 internal val BACKING_FONT_SIZE = 23.sp
@@ -23,6 +32,47 @@ internal const val BACKING_ALPHA = 0.72f
 internal const val BACKING_OPEN_MS = 400
 internal const val BACKING_CLOSE_MS = 450
 internal const val BACKING_LEAD_MS = 250L
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun FullscreenGapIndicator(
+    sentence: LyricSentence,
+    positionProvider: () -> Long,
+    isActive: Boolean,
+    isSung: Boolean,
+    isPlaying: Boolean,
+    playbackSpeed: Float,
+    color: Color
+) {
+    val currentPositionProvider by rememberUpdatedState(positionProvider)
+    val duration = (sentence.endMs - sentence.startMs).coerceAtLeast(1L)
+    var progress by remember(sentence) {
+        mutableFloatStateOf(if (isSung && !isActive) 1f else 0f)
+    }
+
+    LaunchedEffect(sentence, isActive, isSung, isPlaying) {
+        if (!isActive) {
+            progress = if (isSung) 1f else 0f
+            return@LaunchedEffect
+        }
+        val speed = playbackSpeed.coerceAtLeast(0.1f)
+        while (true) {
+            progress = ((currentPositionProvider() - sentence.startMs).toFloat() / duration)
+                .coerceIn(0f, 1f)
+            if (!isPlaying) break
+            delay((33L / speed).toLong().coerceAtLeast(16L))
+        }
+    }
+
+    val activeWave = isPlaying && isActive
+    CircularWavyProgressIndicator(
+        progress = { progress },
+        modifier = Modifier.size(32.dp),
+        color = color,
+        trackColor = color.copy(alpha = 0.2f),
+        amplitude = { if (activeWave) WavyProgressIndicatorDefaults.indicatorAmplitude(it) else 0f }
+    )
+}
 private val BACKING_RISE = 6.dp
 private val CONTROLS_SCROLL_SLOP = 20.dp
 private const val BACKING_REST_SCALE = 0.94f

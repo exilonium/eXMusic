@@ -1174,15 +1174,19 @@ fun Lyrics(
                             modifier = nonWordModifier,
                             contentAlignment = lineAlignment
                         ) {
-                            Image(
-                                painter = painterResource(
-                                    if (fullScreen) R.drawable.ellipsis_horizontal
-                                    else R.drawable.musical_notes
-                                ),
+                            if (fullScreen) FullscreenGapIndicator(
+                                sentence = sentence,
+                                positionProvider = synchronizedLyrics.positionProvider,
+                                isActive = isCurrentLine,
+                                isSung = isSung,
+                                isPlaying = isPlaying,
+                                playbackSpeed = binder?.player?.playbackParameters?.speed ?: 1f,
+                                color = color
+                            ) else Image(
+                                painter = painterResource(R.drawable.musical_notes),
                                 contentDescription = null,
                                 colorFilter = ColorFilter.tint(color),
-                                modifier = if (fullScreen) Modifier.size(28.dp)
-                                else Modifier.height(typography.xs.fontSize.dp)
+                                modifier = Modifier.height(typography.xs.fontSize.dp)
                             )
                         } else if (backingSentence == null) {
                             if (useWordSync) WordSyncedLyricLine(
