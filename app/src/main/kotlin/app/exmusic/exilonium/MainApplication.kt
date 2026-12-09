@@ -34,6 +34,9 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -240,7 +243,10 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                 LocalPersistMap provides Dependencies.application.persistMap,
                 LocalMonetCompat provides monet
             ) {
-                content()
+                @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+                MaterialTheme(motionScheme = MotionScheme.expressive()) {
+                    content()
+                }
             }
         }
     }
