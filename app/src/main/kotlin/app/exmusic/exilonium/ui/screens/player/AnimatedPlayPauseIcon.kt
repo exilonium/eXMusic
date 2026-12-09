@@ -1,7 +1,11 @@
 package app.exmusic.exilonium.ui.screens.player
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -17,8 +21,11 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.painterResource
 import androidx.core.graphics.BlendModeColorFilterCompat
 import androidx.core.graphics.BlendModeCompat
+import androidx.media3.common.Player
 import app.exmusic.core.ui.LocalAppearance
+import app.exmusic.exilonium.LocalPlayerServiceBinder
 import app.exmusic.exilonium.R
+import app.exmusic.exilonium.utils.DisposableListener
 import com.airbnb.lottie.LottieComposition
 import com.airbnb.lottie.LottieProperty
 import com.airbnb.lottie.compose.LottieAnimation
@@ -29,12 +36,25 @@ import com.airbnb.lottie.compose.rememberLottieComposition
 import com.airbnb.lottie.compose.rememberLottieDynamicProperties
 import com.airbnb.lottie.compose.rememberLottieDynamicProperty
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AnimatedPlayPauseButton(
     playing: Boolean,
     modifier: Modifier = Modifier
 ) {
     val (colorPalette) = LocalAppearance.current
+    val player = LocalPlayerServiceBinder.current?.player
+    var isBuffering by remember(player) {
+        mutableStateOf(player?.playbackState == Player.STATE_BUFFERING)
+    }
+
+    player?.DisposableListener {
+        object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                isBuffering = playbackState == Player.STATE_BUFFERING
+            }
+        }
+    }
 
     val result = rememberLottieComposition(
         spec = LottieCompositionSpec.Asset("lottie/play_pause.json")
@@ -45,13 +65,22 @@ fun AnimatedPlayPauseButton(
         speed = 2f
     )
 
-    LottieAnimationWithPlaceholder(
-        lottieCompositionResult = result,
-        progress = progress,
-        tint = colorPalette.text,
-        placeholder = if (playing) R.drawable.play else R.drawable.pause,
-        modifier = modifier
-    )
+    Crossfade(
+        targetState = playing && isBuffering,
+        modifier = modifier,
+        label = "playPauseBuffering"
+    ) { loading ->
+        if (loading) LoadingIndicator(
+            modifier = Modifier.fillMaxSize(),
+            color = colorPalette.text
+        ) else LottieAnimationWithPlaceholder(
+            lottieCompositionResult = result,
+            progress = progress,
+            tint = colorPalette.text,
+            placeholder = if (playing) R.drawable.play else R.drawable.pause,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
 }
 
 @Composable
