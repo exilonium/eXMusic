@@ -48,6 +48,8 @@ import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
 import app.exmusic.compose.routing.CallbackPredictiveBackHandler
+import app.exmusic.exilonium.utils.performTickHaptic
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -122,9 +124,13 @@ fun BottomSheet(
                 .fillMaxWidth()
                 .height(state.collapsedBound)
         ) {
+            val haptic = rememberHapticFeedback()
             collapsedContent(
                 Modifier.clickable(
-                    onClick = state::expandSoft,
+                    onClick = {
+                        haptic.performTickHaptic()
+                        state.expandSoft()
+                    },
                     indication = indication,
                     interactionSource = remember { MutableInteractionSource() }
                 )
