@@ -7,13 +7,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
@@ -140,41 +141,44 @@ fun HomePlaylists(
 
                     Spacer(modifier = Modifier.weight(1f))
 
-                    HeaderIconButton(
-                        icon = if (UIStatePreferences.playlistsAsGrid) R.drawable.grid else R.drawable.list,
-                        onClick = {
-                            UIStatePreferences.playlistsAsGrid = !UIStatePreferences.playlistsAsGrid
-                        }
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        HeaderIconButton(
+                            icon = if (UIStatePreferences.playlistsAsGrid) R.drawable.grid else R.drawable.list,
+                            onClick = {
+                                UIStatePreferences.playlistsAsGrid = !UIStatePreferences.playlistsAsGrid
+                            }
+                        )
 
-                    VerticalDivider(modifier = Modifier.height(8.dp))
+                        VerticalDivider(modifier = Modifier.height(8.dp))
 
-                    HeaderIconButton(
-                        icon = R.drawable.medical,
-                        enabled = playlistSortBy == PlaylistSortBy.SongCount,
-                        onClick = { playlistSortBy = PlaylistSortBy.SongCount }
-                    )
+                        HeaderIconButton(
+                            icon = R.drawable.medical,
+                            enabled = playlistSortBy == PlaylistSortBy.SongCount,
+                            onClick = { playlistSortBy = PlaylistSortBy.SongCount }
+                        )
 
-                    HeaderIconButton(
-                        icon = R.drawable.text,
-                        enabled = playlistSortBy == PlaylistSortBy.Name,
-                        onClick = { playlistSortBy = PlaylistSortBy.Name }
-                    )
+                        HeaderIconButton(
+                            icon = R.drawable.text,
+                            enabled = playlistSortBy == PlaylistSortBy.Name,
+                            onClick = { playlistSortBy = PlaylistSortBy.Name }
+                        )
 
-                    HeaderIconButton(
-                        icon = R.drawable.time,
-                        enabled = playlistSortBy == PlaylistSortBy.DateAdded,
-                        onClick = { playlistSortBy = PlaylistSortBy.DateAdded }
-                    )
+                        HeaderIconButton(
+                            icon = R.drawable.time,
+                            enabled = playlistSortBy == PlaylistSortBy.DateAdded,
+                            onClick = { playlistSortBy = PlaylistSortBy.DateAdded }
+                        )
 
-                    Spacer(modifier = Modifier.width(2.dp))
-
-                    HeaderIconButton(
-                        icon = R.drawable.arrow_up,
-                        color = colorPalette.text,
-                        onClick = { playlistSortOrder = !playlistSortOrder },
-                        modifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
-                    )
+                        HeaderIconButton(
+                            icon = R.drawable.arrow_up,
+                            color = colorPalette.text,
+                            onClick = { playlistSortOrder = !playlistSortOrder },
+                            modifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
+                        )
+                    }
                 }
             }
 
