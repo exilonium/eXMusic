@@ -642,7 +642,6 @@ fun QuickPicks(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SpeedDialSection(
     songs: ImmutableList<Song>,
@@ -657,12 +656,6 @@ private fun SpeedDialSection(
     val (colorPalette, typography, _, thumbnailShape) = LocalAppearance.current
     val pages = remember(songs) { songs.chunked(SPEED_DIAL_PAGE_SIZE) }
     val pagerState = rememberPagerState { pages.size }
-    var rollCount by remember { mutableIntStateOf(0) }
-    val diceRotation by animateFloatAsState(
-        targetValue = rollCount * 360f,
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        label = "dice_roll"
-    )
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -678,13 +671,9 @@ private fun SpeedDialSection(
             style = typography.m.semiBold
         )
         HeaderIconButton(
-            onClick = {
-                rollCount++
-                onRandomClick()
-            },
+            onClick = onRandomClick,
             icon = R.drawable.dice,
-            color = colorPalette.textSecondary,
-            modifier = Modifier.graphicsLayer { rotationZ = diceRotation }
+            color = colorPalette.textSecondary
         )
     }
 
