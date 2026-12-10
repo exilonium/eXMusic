@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="format_minutes">%1$dмин</string>
     <string name="format_hours">%1$dч</string>
     <string name="format_days">%1$dд</string>
@@ -355,4 +355,70 @@
     </plurals>
     <string name="haptic_feedback">Включить тактильный отклик</string>
     <string name="haptic_feedback_description">Вибрация по всему приложению при жестах, перемотке и изменении порядка</string>
+    <string name="format_seconds">%1$d с</string>
+    <string name="all">Все</string>
+    <string name="top_result">Лучший результат</string>
+    <string name="speed_dial">Быстрый доступ</string>
+    <string name="aurora">Режим Aurora</string>
+    <string name="aurora_description">Окрашивает приложение мягким градиентом с анимацией из цветов обложки в плеере</string>
+    <string name="removed_from_playlist">Удалено из плейлиста</string>
+    <string name="remove_from_cache">Удалить из кэша</string>
+    <string name="remove_from_history">Удалить из истории</string>
+    <string name="removed_from_history">Удалено из истории</string>
+    <string name="undo">Отменить</string>
+    <string name="refetch_thumbnail">Обновить обложку</string>
+    <string name="error_refetch_thumbnail">Не удалось обновить обложку</string>
+    <string name="pick_lyrics">Выбрать текст</string>
+    <string name="lyrics_controls_locked">Автоскрытие выкл</string>
+    <string name="lyrics_controls_unlocked">Автоскрытие вкл</string>
+    <string name="main_contributors">Основные участники</string>
+    <string name="contributor_exilonium">Разработчик и мейнтейнер eXMusic</string>
+    <string name="contributor_vitune">ViTune — базовый проект, на котором построен eXMusic</string>
+    <string name="contributor_vimusic">ViMusic — проект, от которого отделился ViTune</string>
+    <string name="contributor_zimusic">ZiMusic, чей фон Aurora вдохновил наш</string>
+    <string name="auto_open_player">Открывать плеер</string>
+    <string name="auto_open_player_description">Автоматически разворачивать плеер при нажатии на трек</string>
+    <string name="quick_picks_nothing_yet">Послушайте несколько треков, и подборка заполнится</string>
+    <string name="invalid_backup_file">Выбранный файл не является резервной копией eXMusic — ничего не изменено</string>
+    <string name="show_logs">Журнал отладки</string>
+    <string name="logs">Логи</string>
+    <string name="pause_minimum_volume">Пауза на минимальной громкости</string>
+    <string name="pause_minimum_volume_description">Ставит плеер на паузу при снижении громкости до нуля</string>
+    <string name="crossfade">Кроссфейд</string>
+    <string name="crossfade_description">Плавное затухание конца трека и переход к следующему</string>
+    <string name="crossfade_off">Выкл</string>
+    <string name="import_playlist">Импорт</string>
+    <string name="import_from_csv">Импортировать плейлист из CSV</string>
+    <string name="import_from_csv_description">Выберите плейлист из Spotify или другого сервиса, и eXMusic найдёт треки в YouTube Music</string>
+    <string name="import_csv_invalid">В этом файле не найдено треков</string>
+    <string name="import_csv_columns">Какой столбец за что отвечает?</string>
+    <string name="import_csv_title_column">Трек</string>
+    <string name="import_csv_artist_column">Исполнитель</string>
+    <string name="import_csv_album_column">Альбом (необязательно)</string>
+    <string name="import_csv_no_songs">В этих столбцах нет треков</string>
+    <string name="import_csv_running">Импорт…</string>
+    <string name="format_import_csv_progress">%1$d из %2$d</string>
+    <string name="format_import_csv_finished" tools:ignore="PluralsCandidate">Добавлено %1$d из %2$d треков</string>
+    <string name="import_csv_not_found">Не найдено:</string>
+    <string name="swipes">Жесты смахивания</string>
+    <string name="swipe_song_actions">Жесты на треках</string>
+    <string name="swipe_song_actions_description">Смахните вправо — играть следующим, влево — в очередь или удалить</string>
+    <string name="haptics">Тактильный отклик</string>
+    <string name="update_download">Загрузка обновления</string>
+    <string name="update_download_progress">Загрузка обновления… %1$d%%</string>
+    <string name="update_ready">Обновление готово к установке</string>
+    <string name="update_install">Нажмите для установки</string>
+    <string name="update_download_now">Скачать сейчас</string>
+    <string name="update_skip">Пропустить</string>
+    <string name="tabs">Вкладки</string>
+    <string name="streaming">Стриминг</string>
+    <string name="stream_source">Источник потока</string>
+    <string name="stream_source_description">Откуда берутся аудиоссылки. Измените, если треки не запускаются.</string>
+    <string name="stream_source_youtube_music">YouTube Music</string>
+    <string name="stream_source_youtube_music_description">Запрашивает API YouTube Music напрямую. Быстрее всего, без лишней среды.</string>
+    <string name="stream_source_yt_dlp">yt-dlp</string>
+    <string name="stream_source_yt_dlp_description">Использует встроенный yt-dlp. Запускается медленнее, но работает с большим числом треков.</string>
+    <string name="stream_source_youtube_music_with_fallback">По умолчанию</string>
+    <string name="stream_source_youtube_music_with_fallback_description">Сначала пробует YouTube Music, а при ошибке переключается на yt-dlp.</string>
+    <string name="copied_to_clipboard">Скопировано в буфер обмена</string>
 </resources>

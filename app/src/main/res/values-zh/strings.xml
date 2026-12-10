@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="format_minutes">%1$dm</string>
     <string name="format_hours">%1$dh</string>
     <string name="format_days">%1$dd</string>
@@ -356,4 +356,63 @@
     </plurals>
     <string name="haptic_feedback">启用触觉反馈</string>
     <string name="haptic_feedback_description">在应用内进行手势、拖动进度和重新排序时振动</string>
+    <string name="format_seconds">%1$d 秒</string>
+    <string name="all">全部</string>
+    <string name="top_result">最佳结果</string>
+    <string name="speed_dial">快速拨号</string>
+    <string name="aurora">极光模式</string>
+    <string name="aurora_description">为应用添加柔和渐变，并在播放器中根据封面颜色动态变化</string>
+    <string name="removed_from_playlist">已从播放列表移除</string>
+    <string name="remove_from_cache">从缓存中移除</string>
+    <string name="remove_from_history">从历史记录移除</string>
+    <string name="removed_from_history">已从历史记录移除</string>
+    <string name="undo">撤销</string>
+    <string name="refetch_thumbnail">重新获取封面</string>
+    <string name="error_refetch_thumbnail">重新获取封面失败</string>
+    <string name="pick_lyrics">选择歌词</string>
+    <string name="lyrics_controls_locked">自动隐藏已关闭</string>
+    <string name="lyrics_controls_unlocked">自动隐藏已开启</string>
+    <string name="main_contributors">主要贡献者</string>
+    <string name="contributor_exilonium">eXMusic 开发者与维护者</string>
+    <string name="contributor_vitune">ViTune，eXMusic 所基于的上游项目</string>
+    <string name="contributor_vimusic">ViMusic，ViTune 的上游分支项目</string>
+    <string name="contributor_zimusic">ZiMusic，其极光背景启发并帮助了我们</string>
+    <string name="quick_picks_nothing_yet">播放几首歌后快速精选就会填充内容</string>
+    <string name="invalid_backup_file">所选文件不是有效的 eXMusic 备份 — 未作任何更改</string>
+    <string name="crossfade">淡入淡出</string>
+    <string name="crossfade_description">自动切歌时淡出当前歌曲并淡入下一首</string>
+    <string name="crossfade_off">关闭</string>
+    <string name="import_playlist">导入</string>
+    <string name="import_from_csv">从 CSV 导入播放列表</string>
+    <string name="import_from_csv_description">选择从 Spotify 或其他服务导出的播放列表，eXMusic 将在 YouTube Music 中查找每首歌</string>
+    <string name="import_csv_invalid">未能在此文件中找到任何歌曲</string>
+    <string name="import_csv_columns">哪一列对应什么？</string>
+    <string name="import_csv_title_column">歌曲</string>
+    <string name="import_csv_artist_column">歌手</string>
+    <string name="import_csv_album_column">专辑（可选）</string>
+    <string name="import_csv_no_songs">这些列中没有歌曲</string>
+    <string name="import_csv_running">正在导入…</string>
+    <string name="format_import_csv_progress">%1$d / %2$d</string>
+    <string name="format_import_csv_finished" tools:ignore="PluralsCandidate">已添加 %1$d / %2$d 首歌曲</string>
+    <string name="import_csv_not_found">未找到：</string>
+    <string name="swipes">滑动手势</string>
+    <string name="swipe_song_actions">歌曲滑动手势</string>
+    <string name="swipe_song_actions_description">向右滑动下一首播放，向左滑动加入队列或移除</string>
+    <string name="haptics">触觉反馈</string>
+    <string name="update_download">正在下载更新</string>
+    <string name="update_download_progress">正在下载更新… %1$d%%</string>
+    <string name="update_ready">更新已准备就绪</string>
+    <string name="update_install">点击安装</string>
+    <string name="update_download_now">立即下载</string>
+    <string name="update_skip">跳过</string>
+    <string name="streaming">流媒体</string>
+    <string name="stream_source">音频源</string>
+    <string name="stream_source_description">音频播放链接的来源。若播放失败或起播慢可切换此项。</string>
+    <string name="stream_source_youtube_music">YouTube Music</string>
+    <string name="stream_source_youtube_music_description">直接请求 YouTube Music API，速度最快且无需额外运行时。</string>
+    <string name="stream_source_yt_dlp">yt-dlp</string>
+    <string name="stream_source_yt_dlp_description">通过内置 yt-dlp 解析。起播较慢但兼容更多歌曲。</string>
+    <string name="stream_source_youtube_music_with_fallback">默认</string>
+    <string name="stream_source_youtube_music_with_fallback_description">优先使用 YouTube Music，无法解析时回退到 yt-dlp。</string>
+    <string name="copied_to_clipboard">已复制到剪贴板</string>
 </resources>

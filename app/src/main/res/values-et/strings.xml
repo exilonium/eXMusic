@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="format_minutes">%1$dm</string>
     <string name="format_hours">%1$dh</string>
     <string name="format_days">%1$dp</string>
@@ -352,4 +352,70 @@
     </plurals>
     <string name="haptic_feedback">Luba haptiline tagasiside</string>
     <string name="haptic_feedback_description">Vibreeri kogu rakenduses žestide, kerimise ja ümberjärjestamise ajal</string>
+    <string name="format_seconds">%1$d s</string>
+    <string name="all">Kõik</string>
+    <string name="top_result">Parim tulemus</string>
+    <string name="speed_dial">Kiirvalik</string>
+    <string name="aurora">Aurora režiim</string>
+    <string name="aurora_description">Tingi rakendust pehme värviüleminekuga ja animeeri seda pleieris kaanepildi värvidega</string>
+    <string name="removed_from_playlist">Esitusloendist eemaldatud</string>
+    <string name="remove_from_cache">Eemalda vahemälust</string>
+    <string name="remove_from_history">Eemalda ajaloost</string>
+    <string name="removed_from_history">Ajaloost eemaldatud</string>
+    <string name="undo">Võta tagasi</string>
+    <string name="refetch_thumbnail">Laadi pisipilt uuesti</string>
+    <string name="error_refetch_thumbnail">Pisipildi uuesti laadimine ebaõnnestus</string>
+    <string name="pick_lyrics">Vali sõnad</string>
+    <string name="lyrics_controls_locked">Automaatne peitmine väljas</string>
+    <string name="lyrics_controls_unlocked">Automaatne peitmine sees</string>
+    <string name="main_contributors">Peamised panustajad</string>
+    <string name="contributor_exilonium">eXMusicu arendaja ja haldaja</string>
+    <string name="contributor_vitune">ViTune, lähtprojekt, millele eXMusic tugineb</string>
+    <string name="contributor_vimusic">ViMusic, projekt, millelt ViTune hargnes</string>
+    <string name="contributor_zimusic">ZiMusic, kelle Aurora taust inspireeris meie oma</string>
+    <string name="auto_open_player">Ava pleier</string>
+    <string name="auto_open_player_description">Laiendab pleieri automaatselt loo puudutamisel</string>
+    <string name="quick_picks_nothing_yet">Kuula mõnda lugu ja kiirvalikud täituvad</string>
+    <string name="invalid_backup_file">Valitud fail ei ole kehtiv eXMusicu varukoopia — midagi ei muudetud</string>
+    <string name="show_logs">Vaata silumislogisid</string>
+    <string name="logs">Logid</string>
+    <string name="pause_minimum_volume">Peata miinimumhelitugevusel</string>
+    <string name="pause_minimum_volume_description">Peatab pleieri, kui seadme helitugevus keeratakse nulli</string>
+    <string name="crossfade">Ristlahustumine</string>
+    <string name="crossfade_description">Vaigistab lõppeva loo ja alustab järgmist automaatsel üleminekul</string>
+    <string name="crossfade_off">Väljas</string>
+    <string name="import_playlist">Impordi</string>
+    <string name="import_from_csv">Impordi esitusloend CSV-st</string>
+    <string name="import_from_csv_description">Vali Spotifyst või muust teenusest eksporditud loend ja eXMusic otsib lood YouTube Musicust</string>
+    <string name="import_csv_invalid">Sellest failist ei leitud ühtegi lugu</string>
+    <string name="import_csv_columns">Milline veerg on mis?</string>
+    <string name="import_csv_title_column">Lugu</string>
+    <string name="import_csv_artist_column">Esitaja</string>
+    <string name="import_csv_album_column">Album (valikuline)</string>
+    <string name="import_csv_no_songs">Nendes veergudes pole lugusid</string>
+    <string name="import_csv_running">Importimine…</string>
+    <string name="format_import_csv_progress">%1$d / %2$d</string>
+    <string name="format_import_csv_finished" tools:ignore="PluralsCandidate">Lisati %1$d / %2$d lugu</string>
+    <string name="import_csv_not_found">Ei leitud:</string>
+    <string name="swipes">Viipeid</string>
+    <string name="swipe_song_actions">Lugude viipežestid</string>
+    <string name="swipe_song_actions_description">Viipa paremale järgmisena esitamiseks, vasakule järjekorda lisamiseks või eemaldamiseks</string>
+    <string name="haptics">Haptiline tagasiside</string>
+    <string name="update_download">Uuenduse allalaadimine</string>
+    <string name="update_download_progress">Uuenduse allalaadimine… %1$d%%</string>
+    <string name="update_ready">Uuendus on paigaldamiseks valmis</string>
+    <string name="update_install">Puuduta paigaldamiseks</string>
+    <string name="update_download_now">Laadi kohe alla</string>
+    <string name="update_skip">Jäta vahele</string>
+    <string name="tabs">Vahelehed</string>
+    <string name="streaming">Voogesitus</string>
+    <string name="stream_source">Voo allikas</string>
+    <string name="stream_source_description">Kust esitatavad helilingid pärinevad. Muuda, kui lood ei käivitu.</string>
+    <string name="stream_source_youtube_music">YouTube Music</string>
+    <string name="stream_source_youtube_music_description">Pärib otse YouTube Music API-st. Kiireim ja lisakeskkonda ei vaja.</string>
+    <string name="stream_source_yt_dlp">yt-dlp</string>
+    <string name="stream_source_yt_dlp_description">Lahendab sisseehitatud yt-dlp kaudu. Aeglasem algus, kuid toetab rohkem lugusid.</string>
+    <string name="stream_source_youtube_music_with_fallback">Vaikimisi</string>
+    <string name="stream_source_youtube_music_with_fallback_description">Proovib esmalt YouTube Musicut ja ebaõnnestumisel kasutab yt-dlp-d.</string>
+    <string name="copied_to_clipboard">Kopeeritud lõikelauale</string>
 </resources>

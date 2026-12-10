@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="format_minutes">%1$dm</string>
     <string name="format_hours">%1$dh</string>
     <string name="format_days">%1$dd</string>
@@ -358,4 +358,67 @@
     </plurals>
     <string name="haptic_feedback">Activa la resposta hàptica</string>
     <string name="haptic_feedback_description">Vibra a tota l\'aplicació per a gestos, desplaçament i reordenació</string>
+    <string name="format_seconds">%1$d s</string>
+    <string name="all">Tot</string>
+    <string name="top_result">Millor resultat</string>
+    <string name="speed_dial">Accés ràpid</string>
+    <string name="aurora">Mode Aurora</string>
+    <string name="aurora_description">Tenyeix l\'aplicació amb un degradat suau i anima\'l amb els colors de la caràtula al reproductor</string>
+    <string name="removed_from_playlist">S\'ha eliminat de la llista</string>
+    <string name="remove_from_cache">Elimina de la memòria cau</string>
+    <string name="remove_from_history">Elimina de l\'historial</string>
+    <string name="removed_from_history">S\'ha eliminat de l\'historial</string>
+    <string name="undo">Desfés</string>
+    <string name="refetch_thumbnail">Torna a carregar la miniatura</string>
+    <string name="error_refetch_thumbnail">No s\'ha pogut tornar a carregar la miniatura</string>
+    <string name="pick_lyrics">Tria la lletra</string>
+    <string name="lyrics_controls_locked">Ocultació automàtica desactivada</string>
+    <string name="lyrics_controls_unlocked">Ocultació automàtica activada</string>
+    <string name="main_contributors">Col·laboradors principals</string>
+    <string name="contributor_exilonium">Desenvolupador i mantenidor d\'eXMusic</string>
+    <string name="contributor_vitune">ViTune, el projecte base sobre el qual es construeix eXMusic</string>
+    <string name="contributor_vimusic">ViMusic, el projecte del qual es va bifurcar ViTune</string>
+    <string name="contributor_zimusic">ZiMusic, el fons Aurora del qual va inspirar el nostre</string>
+    <string name="auto_open_player">Obre el reproductor</string>
+    <string name="auto_open_player_description">Expandeix automàticament el reproductor en tocar una cançó</string>
+    <string name="quick_picks_nothing_yet">Reprodueix unes quantes cançons per omplir les seleccions ràpides</string>
+    <string name="invalid_backup_file">El fitxer seleccionat no és una còpia de seguretat vàlida d\'eXMusic — no s\'ha canviat res</string>
+    <string name="pause_minimum_volume">Pausa amb el volum mínim</string>
+    <string name="pause_minimum_volume_description">Pausa el reproductor quan poses el volum del dispositiu a zero</string>
+    <string name="crossfade">Fosa encreuada</string>
+    <string name="crossfade_description">Esvaeix el final de la cançó i introdueix la següent en els canvis automàtics</string>
+    <string name="crossfade_off">Desactivat</string>
+    <string name="import_playlist">Importa</string>
+    <string name="import_from_csv">Importa una llista des d\'un CSV</string>
+    <string name="import_from_csv_description">Tria una llista exportada de Spotify o un altre servei i eXMusic cercarà cada cançó a YouTube Music</string>
+    <string name="import_csv_invalid">No s\'han trobat cançons en aquest fitxer</string>
+    <string name="import_csv_columns">Quina columna és què?</string>
+    <string name="import_csv_title_column">Cançó</string>
+    <string name="import_csv_artist_column">Artista</string>
+    <string name="import_csv_album_column">Àlbum (opcional)</string>
+    <string name="import_csv_no_songs">No hi ha cançons en aquestes columnes</string>
+    <string name="import_csv_running">Important…</string>
+    <string name="format_import_csv_progress">%1$d de %2$d</string>
+    <string name="format_import_csv_finished" tools:ignore="PluralsCandidate">S\'han afegit %1$d de %2$d cançons</string>
+    <string name="import_csv_not_found">No s\'ha trobat:</string>
+    <string name="swipes">Lliscaments</string>
+    <string name="swipe_song_actions">Gestos en lliscar cançons</string>
+    <string name="swipe_song_actions_description">Llisca a la dreta per reproduir després, a l\'esquerra per posar a la cua o treure</string>
+    <string name="haptics">Resposta hàptica</string>
+    <string name="update_download">Descarregant actualització</string>
+    <string name="update_download_progress">Descarregant actualització… %1$d%%</string>
+    <string name="update_ready">Actualització llesta per instal·lar</string>
+    <string name="update_install">Toca per instal·lar</string>
+    <string name="update_download_now">Descarrega ara</string>
+    <string name="update_skip">Omet</string>
+    <string name="streaming">Transmissió</string>
+    <string name="stream_source">Font de transmissió</string>
+    <string name="stream_source_description">D\'on provenen els enllaços d\'àudio. Canvia-ho si les cançons fallen.</string>
+    <string name="stream_source_youtube_music">YouTube Music</string>
+    <string name="stream_source_youtube_music_description">Consulta directament l\'API de YouTube Music. Més ràpid i sense entorn addicional.</string>
+    <string name="stream_source_yt_dlp">yt-dlp</string>
+    <string name="stream_source_yt_dlp_description">Resol amb el yt-dlp integrat. Més lent en iniciar, però compatible amb més cançons.</string>
+    <string name="stream_source_youtube_music_with_fallback">Predeterminat</string>
+    <string name="stream_source_youtube_music_with_fallback_description">Consulta primer YouTube Music i recorre a yt-dlp quan falla.</string>
+    <string name="copied_to_clipboard">Copiat al porta-retalls</string>
 </resources>

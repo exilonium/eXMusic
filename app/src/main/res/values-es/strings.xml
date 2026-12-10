@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="format_minutes">%1$dm</string>
     <string name="format_hours">%1$dh</string>
     <string name="format_days">%1$dd</string>
@@ -358,4 +358,67 @@
     </plurals>
     <string name="haptic_feedback">Activar vibración háptica</string>
     <string name="haptic_feedback_description">Vibrar en toda la aplicación para gestos, búsqueda y reordenación</string>
+    <string name="format_seconds">%1$d s</string>
+    <string name="all">Todo</string>
+    <string name="top_result">Mejor resultado</string>
+    <string name="speed_dial">Marcación rápida</string>
+    <string name="aurora">Modo Aurora</string>
+    <string name="aurora_description">Tiñe la aplicación con un degradado suave y anímalo con los colores de la portada en el reproductor</string>
+    <string name="removed_from_playlist">Eliminada de la lista</string>
+    <string name="remove_from_cache">Eliminar de la caché</string>
+    <string name="remove_from_history">Eliminar del historial</string>
+    <string name="removed_from_history">Eliminada del historial</string>
+    <string name="undo">Deshacer</string>
+    <string name="refetch_thumbnail">Volver a cargar miniatura</string>
+    <string name="error_refetch_thumbnail">No se pudo recargar la miniatura</string>
+    <string name="pick_lyrics">Elegir letra</string>
+    <string name="lyrics_controls_locked">Ocultación automática desactivada</string>
+    <string name="lyrics_controls_unlocked">Ocultación automática activada</string>
+    <string name="main_contributors">Colaboradores principales</string>
+    <string name="contributor_exilonium">Desarrollador y mantenedor de eXMusic</string>
+    <string name="contributor_vitune">ViTune, el proyecto base sobre el que se construye eXMusic</string>
+    <string name="contributor_vimusic">ViMusic, el proyecto del que se bifurcó ViTune</string>
+    <string name="contributor_zimusic">ZiMusic, cuyo fondo Aurora inspiró el nuestro y nos ayudó a perfeccionarlo</string>
+    <string name="auto_open_player">Abrir reproductor</string>
+    <string name="auto_open_player_description">Expandir automáticamente el reproductor al tocar una canción</string>
+    <string name="quick_picks_nothing_yet">Reproduce algunas canciones y las selecciones rápidas se llenarán</string>
+    <string name="invalid_backup_file">El archivo seleccionado no es una copia de seguridad válida de eXMusic; no se cambió nada</string>
+    <string name="pause_minimum_volume">Pausar con volumen mínimo</string>
+    <string name="pause_minimum_volume_description">Pausa el reproductor cuando bajas el volumen del dispositivo a cero</string>
+    <string name="crossfade">Fundido cruzado</string>
+    <string name="crossfade_description">Atenúa la canción que termina e introduce la siguiente al cambiar automáticamente</string>
+    <string name="crossfade_off">Desactivado</string>
+    <string name="import_playlist">Importar</string>
+    <string name="import_from_csv">Importar una lista desde CSV</string>
+    <string name="import_from_csv_description">Elige una lista exportada de Spotify u otro servicio y eXMusic buscará cada canción en YouTube Music</string>
+    <string name="import_csv_invalid">No se encontraron canciones en ese archivo</string>
+    <string name="import_csv_columns">¿Qué columna es cuál?</string>
+    <string name="import_csv_title_column">Canción</string>
+    <string name="import_csv_artist_column">Artista</string>
+    <string name="import_csv_album_column">Álbum (opcional)</string>
+    <string name="import_csv_no_songs">No hay canciones en esas columnas</string>
+    <string name="import_csv_running">Importando…</string>
+    <string name="format_import_csv_progress">%1$d de %2$d</string>
+    <string name="format_import_csv_finished" tools:ignore="PluralsCandidate">Añadidas %1$d de %2$d canciones</string>
+    <string name="import_csv_not_found">No se pudo encontrar:</string>
+    <string name="swipes">Deslizamientos</string>
+    <string name="swipe_song_actions">Gestos al deslizar canciones</string>
+    <string name="swipe_song_actions_description">Desliza a la derecha para reproducir siguiente, a la izquierda para encolar o quitar</string>
+    <string name="haptics">Respuesta háptica</string>
+    <string name="update_download">Descargando actualización</string>
+    <string name="update_download_progress">Descargando actualización… %1$d%%</string>
+    <string name="update_ready">Actualización lista para instalar</string>
+    <string name="update_install">Toca para instalar</string>
+    <string name="update_download_now">Descargar ahora</string>
+    <string name="update_skip">Omitir</string>
+    <string name="streaming">Transmisión</string>
+    <string name="stream_source">Fuente de transmisión</string>
+    <string name="stream_source_description">De dónde provienen los enlaces de audio. Cámbialo si las canciones fallan o tardan en empezar.</string>
+    <string name="stream_source_youtube_music">YouTube Music</string>
+    <string name="stream_source_youtube_music_description">Consulta directamente la API de YouTube Music. La más rápida y sin entorno adicional.</string>
+    <string name="stream_source_yt_dlp">yt-dlp</string>
+    <string name="stream_source_yt_dlp_description">Resuelve mediante el yt-dlp integrado. Más lento al iniciar, pero compatible con más canciones.</string>
+    <string name="stream_source_youtube_music_with_fallback">Predeterminado</string>
+    <string name="stream_source_youtube_music_with_fallback_description">Consulta YouTube Music primero y recurre a yt-dlp cuando no puede resolver una canción.</string>
+    <string name="copied_to_clipboard">Copiado al portapapeles</string>
 </resources>

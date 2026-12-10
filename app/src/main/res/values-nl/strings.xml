@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="format_minutes">%1$dm</string>
     <string name="format_hours">%1$du</string>
     <string name="format_days">%1$dd</string>
@@ -359,4 +359,63 @@
     </plurals>
     <string name="haptic_feedback">Haptische feedback inschakelen</string>
     <string name="haptic_feedback_description">Tril in de hele app bij gebaren, scrollen en opnieuw ordenen</string>
+    <string name="format_seconds">%1$d s</string>
+    <string name="all">Alles</string>
+    <string name="top_result">Beste resultaat</string>
+    <string name="speed_dial">Snelkeuze</string>
+    <string name="aurora">Auroramodus</string>
+    <string name="aurora_description">Geef de app een zacht kleurverloop dat meebeweegt met de hoeskleuren in de speler</string>
+    <string name="removed_from_playlist">Verwijderd uit afspeellijst</string>
+    <string name="remove_from_cache">Verwijderen uit cache</string>
+    <string name="remove_from_history">Verwijderen uit geschiedenis</string>
+    <string name="removed_from_history">Verwijderd uit geschiedenis</string>
+    <string name="undo">Ongedaan maken</string>
+    <string name="refetch_thumbnail">Miniatuur opnieuw ophalen</string>
+    <string name="error_refetch_thumbnail">Miniatuur opnieuw ophalen mislukt</string>
+    <string name="pick_lyrics">Songtekst kiezen</string>
+    <string name="lyrics_controls_locked">Automatisch verbergen uit</string>
+    <string name="lyrics_controls_unlocked">Automatisch verbergen aan</string>
+    <string name="main_contributors">Belangrijkste bijdragers</string>
+    <string name="contributor_exilonium">Ontwikkelaar en beheerder van eXMusic</string>
+    <string name="contributor_vitune">ViTune, het bovenliggende project waarop eXMusic is gebouwd</string>
+    <string name="contributor_vimusic">ViMusic, het project waarvan ViTune is afgeleid</string>
+    <string name="contributor_zimusic">ZiMusic, wiens Aurora-achtergrond de onze inspireerde</string>
+    <string name="quick_picks_nothing_yet">Speel een paar nummers af om snelle keuzes te vullen</string>
+    <string name="invalid_backup_file">Geselecteerd bestand is geen geldige eXMusic-back-up — niets gewijzigd</string>
+    <string name="crossfade">Crossfade</string>
+    <string name="crossfade_description">Laat het eindigende nummer uitfaden en het volgende infaden bij automatische wissel</string>
+    <string name="crossfade_off">Uit</string>
+    <string name="import_playlist">Importeren</string>
+    <string name="import_from_csv">Afspeellijst importeren uit CSV</string>
+    <string name="import_from_csv_description">Kies een afspeellijst geëxporteerd uit Spotify of een andere dienst en eXMusic zoekt elk nummer op YouTube Music</string>
+    <string name="import_csv_invalid">Geen nummers gevonden in dat bestand</string>
+    <string name="import_csv_columns">Welke kolom is wat?</string>
+    <string name="import_csv_title_column">Nummer</string>
+    <string name="import_csv_artist_column">Artiest</string>
+    <string name="import_csv_album_column">Album (optioneel)</string>
+    <string name="import_csv_no_songs">Geen nummers in die kolommen</string>
+    <string name="import_csv_running">Importeren…</string>
+    <string name="format_import_csv_progress">%1$d van %2$d</string>
+    <string name="format_import_csv_finished" tools:ignore="PluralsCandidate">%1$d van %2$d nummers toegevoegd</string>
+    <string name="import_csv_not_found">Niet gevonden:</string>
+    <string name="swipes">Veeggebaren</string>
+    <string name="swipe_song_actions">Veeggebaren op nummers</string>
+    <string name="swipe_song_actions_description">Veeg naar rechts voor volgende, naar links voor wachtrij of verwijderen</string>
+    <string name="haptics">Haptische feedback</string>
+    <string name="update_download">Update downloaden</string>
+    <string name="update_download_progress">Update downloaden… %1$d%%</string>
+    <string name="update_ready">Update klaar om te installeren</string>
+    <string name="update_install">Tik om te installeren</string>
+    <string name="update_download_now">Nu downloaden</string>
+    <string name="update_skip">Overslaan</string>
+    <string name="streaming">Streamen</string>
+    <string name="stream_source">Streambron</string>
+    <string name="stream_source_description">Waar afspeelbare audiolinks vandaan komen. Wijzig dit als nummers niet starten.</string>
+    <string name="stream_source_youtube_music">YouTube Music</string>
+    <string name="stream_source_youtube_music_description">Vraagt direct de YouTube Music-API aan. Snelst en zonder extra runtime.</string>
+    <string name="stream_source_yt_dlp">yt-dlp</string>
+    <string name="stream_source_yt_dlp_description">Lost op via ingebouwde yt-dlp. Trager bij starten, maar ondersteunt meer nummers.</string>
+    <string name="stream_source_youtube_music_with_fallback">Standaard</string>
+    <string name="stream_source_youtube_music_with_fallback_description">Probeert eerst YouTube Music en valt terug op yt-dlp als dat mislukt.</string>
+    <string name="copied_to_clipboard">Gekopieerd naar klembord</string>
 </resources>

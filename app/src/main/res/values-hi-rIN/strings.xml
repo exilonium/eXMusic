@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="format_minutes">%1$dm</string>
     <string name="format_hours">%1$dh</string>
     <string name="format_days">%1$dd</string>
@@ -359,4 +359,63 @@
     </plurals>
     <string name="haptic_feedback">हैप्टिक्स सक्षम करें</string>
     <string name="haptic_feedback_description">जेस्चर, स्क्रबिंग और पुनः क्रमबद्ध करने के लिए पूरे ऐप में वाइब्रेट करें</string>
+    <string name="format_seconds">%1$d सेकंड</string>
+    <string name="all">सभी</string>
+    <string name="top_result">शीर्ष परिणाम</string>
+    <string name="speed_dial">स्पीड डायल</string>
+    <string name="aurora">ऑरोरा मोड</string>
+    <string name="aurora_description">ऐप को हल्के ग्रेडिएंट से रंगें और प्लेयर में कवर के रंगों से एनिमेट करें</string>
+    <string name="removed_from_playlist">प्लेलिस्ट से हटाया गया</string>
+    <string name="remove_from_cache">कैश से हटाएं</string>
+    <string name="remove_from_history">इतिहास से हटाएं</string>
+    <string name="removed_from_history">इतिहास से हटाया गया</string>
+    <string name="undo">पूर्ववत करें</string>
+    <string name="refetch_thumbnail">थंबनेल फिर से लोड करें</string>
+    <string name="error_refetch_thumbnail">थंबनेल फिर से लोड करने में विफल</string>
+    <string name="pick_lyrics">बोल चुनें</string>
+    <string name="lyrics_controls_locked">ऑटोहाइड बंद</string>
+    <string name="lyrics_controls_unlocked">ऑटोहाइड चालू</string>
+    <string name="main_contributors">मुख्य योगदानकर्ता</string>
+    <string name="contributor_exilonium">eXMusic के डेवलपर और मेंटेनर</string>
+    <string name="contributor_vitune">ViTune, वह मूल प्रोजेक्ट जिस पर eXMusic बना है</string>
+    <string name="contributor_vimusic">ViMusic, वह प्रोजेक्ट जिससे ViTune बना</string>
+    <string name="contributor_zimusic">ZiMusic, जिसके ऑरोरा बैकग्राउंड से हमारा डिज़ाइन प्रेरित है</string>
+    <string name="quick_picks_nothing_yet">कुछ गाने चलाएं और क्विक पिक्स भर जाएंगे</string>
+    <string name="invalid_backup_file">चुनी गई फ़ाइल मान्य eXMusic बैकअप नहीं है — कुछ नहीं बदला गया</string>
+    <string name="crossfade">क्रॉसफ़ेड</string>
+    <string name="crossfade_description">गाने के अंत को धीमा कर अगले गाने को अपने आप शुरू करें</string>
+    <string name="crossfade_off">बंद</string>
+    <string name="import_playlist">आयात करें</string>
+    <string name="import_from_csv">CSV से प्लेलिस्ट आयात करें</string>
+    <string name="import_from_csv_description">Spotify या अन्य सेवा से निर्यात की गई प्लेलिस्ट चुनें, eXMusic उसे YouTube Music पर खोजेगा</string>
+    <string name="import_csv_invalid">उस फ़ाइल में कोई गाना नहीं मिला</string>
+    <string name="import_csv_columns">कौन सा कॉलम क्या है?</string>
+    <string name="import_csv_title_column">गाना</string>
+    <string name="import_csv_artist_column">कलाकार</string>
+    <string name="import_csv_album_column">एल्बम (वैकल्पिक)</string>
+    <string name="import_csv_no_songs">उन कॉलम में कोई गाना नहीं है</string>
+    <string name="import_csv_running">आयात हो रहा है…</string>
+    <string name="format_import_csv_progress">%2$d में से %1$d</string>
+    <string name="format_import_csv_finished" tools:ignore="PluralsCandidate">%2$d में से %1$d गाने जोड़े गए</string>
+    <string name="import_csv_not_found">नहीं मिला:</string>
+    <string name="swipes">स्वाइप</string>
+    <string name="swipe_song_actions">गानों पर स्वाइप जेस्चर</string>
+    <string name="swipe_song_actions_description">अगला चलाने के लिए दाएं, कतार में जोड़ने या हटाने के लिए बाएं स्वाइप करें</string>
+    <string name="haptics">हैप्टिक फ़ीडबैक</string>
+    <string name="update_download">अपडेट डाउनलोड हो रहा है</string>
+    <string name="update_download_progress">अपडेट डाउनलोड हो रहा है… %1$d%%</string>
+    <string name="update_ready">अपडेट इंस्टॉल के लिए तैयार</string>
+    <string name="update_install">इंस्टॉल करने के लिए टैप करें</string>
+    <string name="update_download_now">अभी डाउनलोड करें</string>
+    <string name="update_skip">छोड़ें</string>
+    <string name="streaming">स्ट्रीमिंग</string>
+    <string name="stream_source">स्ट्रीम स्रोत</string>
+    <string name="stream_source_description">ऑडियो लिंक कहाँ से आते हैं। गाने न चलने पर इसे बदलें।</string>
+    <string name="stream_source_youtube_music">YouTube Music</string>
+    <string name="stream_source_youtube_music_description">सीधे YouTube Music API से पूछता है। सबसे तेज़ और अतिरिक्त रनटाइम की आवश्यकता नहीं।</string>
+    <string name="stream_source_yt_dlp">yt-dlp</string>
+    <string name="stream_source_yt_dlp_description">बंडल किए गए yt-dlp से हल करता है। शुरू होने में धीमा, पर अधिक गाने चलाता है।</string>
+    <string name="stream_source_youtube_music_with_fallback">डिफ़ॉल्ट</string>
+    <string name="stream_source_youtube_music_with_fallback_description">पहले YouTube Music आज़माता है और विफल होने पर yt-dlp का उपयोग करता है।</string>
+    <string name="copied_to_clipboard">क्लिपबोर्ड पर कॉपी किया गया</string>
 </resources>
