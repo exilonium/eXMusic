@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toAndroidRectF
 import androidx.compose.ui.layout.boundsInWindow
@@ -207,6 +208,7 @@ fun Pip(
     }
 
     Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier.pip(
             activity = activity,
             targetNumerator = numerator,
