@@ -62,6 +62,7 @@ import app.exmusic.exilonium.service.LOCAL_KEY_PREFIX
 import app.exmusic.exilonium.service.PlayerService
 import app.exmusic.exilonium.utils.formatAsDuration
 import app.exmusic.exilonium.utils.performDragEndHaptic
+import app.exmusic.exilonium.utils.performThresholdHaptic
 import app.exmusic.exilonium.utils.performTickHaptic
 import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.semiBold
@@ -69,6 +70,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.sin
 
 // TODO: de-couple from binder
@@ -142,16 +144,42 @@ fun SeekBar(
 
     var isDragging by remember { mutableStateOf(false) }
     val haptic = rememberHapticFeedback()
+    var rawScrubbingPosition by remember(media) { mutableStateOf<Long?>(null) }
+    var wasSnappedToPoi by remember(media) { mutableStateOf(false) }
+    val snapThresholdMs = ((range.endInclusive - range.start) * 0.015f).toLong().coerceIn(500L, 4000L)
+
+    fun resolvePoiSnap(raw: Long): Long {
+        val poi = binder.poiTimestamp
+        return if (poi != null && abs(raw - poi) <= snapThresholdMs) poi else raw
+    }
 
     val onSeekStart: (Long) -> Unit = {
-        val next = it.coerceInOrStart(range)
-        scrubbingPosition = next
-        haptic.performTickHaptic()
+        val raw = it.coerceInOrStart(range)
+        rawScrubbingPosition = raw
+        val snapped = resolvePoiSnap(raw)
+        wasSnappedToPoi = binder.poiTimestamp != null && snapped == binder.poiTimestamp
+        scrubbingPosition = snapped
+        if (wasSnappedToPoi) {
+            haptic.performThresholdHaptic()
+        } else {
+            haptic.performTickHaptic()
+        }
     }
     val onSeek: (Long) -> Unit = { delta ->
-        scrubbingPosition = if (media.duration == C.TIME_UNSET) null
-        else scrubbingPosition?.let { current ->
-            (current + delta).coerceInOrStart(range)
+        if (media.duration == C.TIME_UNSET) {
+            rawScrubbingPosition = null
+            scrubbingPosition = null
+            wasSnappedToPoi = false
+        } else {
+            rawScrubbingPosition = rawScrubbingPosition?.let { current ->
+                val raw = (current + delta).coerceInOrStart(range)
+                val snapped = resolvePoiSnap(raw)
+                val inSnapZone = binder.poiTimestamp != null && snapped == binder.poiTimestamp
+                if (inSnapZone && !wasSnappedToPoi) haptic.performThresholdHaptic()
+                wasSnappedToPoi = inSnapZone
+                scrubbingPosition = snapped
+                raw
+            }
         }
     }
     val onSeekEnd = {
@@ -160,7 +188,9 @@ fun SeekBar(
             binder.player.seekTo(it)
             haptic.performDragEndHaptic()
         }
+        rawScrubbingPosition = null
         scrubbingPosition = null
+        wasSnappedToPoi = false
     }
 
     val innerModifier = modifier
@@ -425,15 +455,20 @@ private fun DrawScope.drawPoi(
     range: ClosedRange<Long>,
     position: Long,
     color: Color,
-    width: Dp = 4.dp
+    width: Dp = 4.dp,
+    height: Dp = 6.dp
 ) {
     val poiPosition = range.fractionOf(position) * size.width
 
     val widthPx = width.toPx()
+    val heightPx = height.toPx()
     drawRoundRect(
         color = color,
-        topLeft = Offset(x = poiPosition - widthPx / 2, y = 0f),
-        size = Size(width = widthPx, height = size.height),
+        topLeft = Offset(
+            x = poiPosition - widthPx / 2,
+            y = (size.height - heightPx) / 2f
+        ),
+        size = Size(width = widthPx, height = heightPx),
         cornerRadius = CornerRadius((width / 2).toPx())
     )
 }
