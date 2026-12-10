@@ -556,10 +556,12 @@ fun Player(
                 val artworkX = lerp(expandedX, collapsedX, lyricsProgress)
                 val artworkY = lerp(expandedY, collapsedY, lyricsProgress)
 
-                if (lyricsProgress > 0f) Box(
+                if (lyricsProgress > 0.55f) Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .graphicsLayer { alpha = lyricsProgress }
+                        .graphicsLayer {
+                            alpha = ((lyricsProgress - 0.55f) / 0.45f).coerceIn(0f, 1f)
+                        }
                 ) {
                     LyricsDialog(
                         onDismiss = { isShowingLyricsDialog = false },

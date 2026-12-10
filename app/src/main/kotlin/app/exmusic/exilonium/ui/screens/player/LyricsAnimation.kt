@@ -26,13 +26,23 @@ internal val GLOW_RADIUS = 6.dp
 internal val GLOW_ROOM = 10.dp
 internal const val GLOW_ALPHA = 0.62f
 internal const val UNSUNG_ALPHA = 0.45f
+internal const val BROWSING_ALPHA = 0.8f
 internal const val INACTIVE_SCALE = 0.98f
+internal val DUET_LANE = 44.dp
+internal const val SCROLL_LEAD_MIN_MS = 350L
+internal const val SCROLL_LEAD_MAX_MS = 500L
 internal const val LYRIC_SETTLE_MS = 400
 internal val LYRIC_EASING = CubicBezierEasing(0.41f, 0f, 0.12f, 0.99f)
+internal const val STAGGER_STEPS = 3
+internal const val STAGGER_FRACTION = 0.06f
 internal val LINE_FALLOFF_ALPHA = floatArrayOf(1f, 0.74f, 0.6f, 0.48f, 0.4f, 0.34f)
 internal val LINE_FALLOFF_BLUR = arrayOf(0.dp, 1.dp, 1.dp, 1.7.dp, 2.4.dp)
 
-private const val GROW_HEADROOM = 1.6f
+internal class LyricScrollRun(val id: Int, val delta: Float, val durationMs: Int) {
+    val spanMs: Float get() = durationMs * (1f + STAGGER_FRACTION * STAGGER_STEPS)
+}
+
+private const val GROW_HEADROOM = 3f
 private const val RISE_MS = 700f
 private const val RISE_MIN_MS = 250f
 private const val LIFT_QUICK_MS = 150f
@@ -335,11 +345,12 @@ internal fun ContentDrawScope.drawGlowGrown(
                     val rowTop = layout.getLineTop(visualLine) + inset
                     val bottom = layout.getLineBottom(visualLine) + inset
                     val overhang = (to - from) * (growth.scale - 1f) / 2f
+                    val descenderRoom = (bottom - rowTop) * (growth.scale - 1f) / 2f
                     clipRect(
                         left = from - overhang + dx,
                         top = rowTop - peak * GROW_HEADROOM,
                         right = to + overhang + dx,
-                        bottom = bottom
+                        bottom = bottom + descenderRoom
                     ) {
                         translate(left = dx, top = dy) {
                             scale(growth.scale, growth.scale, Offset((from + to) / 2f, (rowTop + bottom) / 2f)) {
@@ -500,7 +511,8 @@ private fun ContentDrawScope.drawGrowEach(
             val dx = growth.shift * em
             val dy = -growth.rise * peak * fall
             val overhang = (to - from) * (growth.scale - 1f) / 2f
-            clipRect(from - overhang + dx, ceiling, to + overhang + dx, bottom) {
+            val descenderRoom = (bottom - top) * (growth.scale - 1f) / 2f
+            clipRect(from - overhang + dx, ceiling, to + overhang + dx, bottom + descenderRoom) {
                 translate(left = dx, top = dy) {
                     scale(growth.scale, growth.scale, Offset((from + to) / 2f, middle)) {
                         this@drawGrowEach.drawContent()

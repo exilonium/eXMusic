@@ -13,6 +13,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -51,6 +53,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
@@ -69,6 +72,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,14 +80,16 @@ import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -99,6 +105,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -165,6 +172,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.cancellable
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -466,7 +474,23 @@ private fun WordSyncedLyricLine(
             text = sentence.text,
             style = textStyle.color(Color.White),
             modifier = Modifier
-                .graphicsLayer { alpha = glowAlpha }
+                .let {
+                    if (roomDp > 0.dp) it.drawWithCache {
+                        val outsetPx = roomDp.toPx()
+                        val bounds = Rect(-outsetPx, -outsetPx, size.width + outsetPx, size.height + outsetPx)
+                        val paint = Paint()
+                        onDrawWithContent {
+                            paint.alpha = glowAlpha
+                            val canvas = drawContext.canvas
+                            canvas.saveLayer(bounds, paint)
+                            try {
+                                drawContent()
+                            } finally {
+                                canvas.restore()
+                            }
+                        }
+                    } else it.graphicsLayer { alpha = glowAlpha }
+                }
                 .blur(GLOW_RADIUS, BlurredEdgeTreatment.Unbounded)
                 .then(roomModifier)
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -1001,18 +1025,34 @@ fun Lyrics(
 
                 var lastSyncedIndex by remember(synchronizedLyrics) { mutableIntStateOf(-1) }
                 var lastSeekTrigger by remember(synchronizedLyrics) { mutableIntStateOf(0) }
+                var scrollRun by remember(synchronizedLyrics) {
+                    mutableStateOf(LyricScrollRun(0, 0f, LYRIC_SETTLE_MS))
+                }
+                val scrollSince = remember(synchronizedLyrics) { mutableFloatStateOf(0f) }
+
+                LaunchedEffect(scrollRun.id) {
+                    if (scrollRun.id == 0) return@LaunchedEffect
+                    animate(
+                        initialValue = 0f,
+                        targetValue = scrollRun.spanMs,
+                        animationSpec = tween(scrollRun.spanMs.toInt(), easing = LinearEasing)
+                    ) { value, _ -> scrollSince.floatValue = value }
+                }
 
                 LaunchedEffect(
                     synchronizedLyrics,
                     synchronizedLyrics?.index,
                     density,
-                    animatedHeight,
+                    if (fullScreen) Unit else animatedHeight,
                     seekTrigger,
                     autoScroll,
                     isManualScrolling
                 ) {
                     if (!autoScroll || isManualScrolling) return@LaunchedEffect
                     val currentSynchronizedLyrics = synchronizedLyrics ?: return@LaunchedEffect
+                    if (fullScreen) {
+                        snapshotFlow { lazyListState.layoutInfo }.first { it.viewportSize.height > 0 }
+                    }
                     val centerOffset = with(density) {
                         if (fullScreen) 0 else (-animatedHeight / 3).roundToPx()
                     }
@@ -1030,11 +1070,7 @@ fun Lyrics(
                     lastSyncedIndex = currentSynchronizedLyrics.index
                     lastSeekTrigger = seekTrigger
 
-                    val visible = if (fullScreen) {
-                        lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
-                    } else {
-                        null
-                    }
+                    val visible = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
 
                     scrollInCode = true
                     try {
@@ -1044,10 +1080,28 @@ fun Lyrics(
                                 scrollOffset = centerOffset
                             )
 
-                            visible != null -> lazyListState.animateScrollBy(
-                                value = visible.offset.toFloat(),
-                                animationSpec = tween(durationMillis = LYRIC_SETTLE_MS, easing = LYRIC_EASING)
-                            )
+                            visible != null -> {
+                                val distance = (visible.offset - centerOffset).toFloat()
+                                val span = if (fullScreen) {
+                                    val sentences = currentSynchronizedLyrics.sentences
+                                    val current = sentences.getOrNull(currentSynchronizedLyrics.index)
+                                    val next = sentences.getOrNull(currentSynchronizedLyrics.index + 1)
+                                    val gap = if (current != null && next != null) {
+                                        next.startMs - current.endMs
+                                    } else {
+                                        SCROLL_LEAD_MIN_MS
+                                    }
+                                    val leadMs = gap.coerceIn(SCROLL_LEAD_MIN_MS, SCROLL_LEAD_MAX_MS).toInt()
+                                    scrollRun = LyricScrollRun(scrollRun.id + 1, distance, leadMs)
+                                    leadMs
+                                } else {
+                                    LYRIC_SETTLE_MS
+                                }
+                                lazyListState.animateScrollBy(
+                                    value = distance,
+                                    animationSpec = tween(durationMillis = span, easing = LYRIC_EASING)
+                                )
+                            }
 
                             else -> lazyListState.animateScrollToItem(
                                 index = targetIndex,
@@ -1060,13 +1114,18 @@ fun Lyrics(
                 }
 
                 val lyricStyle = if (fullScreen) typography.xxl.bold.copy(
-                    fontSize = 32.sp,
-                    lineHeight = 40.sp,
+                    fontSize = 34.sp,
+                    lineHeight = 46.sp,
+                    fontWeight = FontWeight.ExtraBold,
                     textAlign = TextAlign.Start
                 ) else typography.xs.center.medium
 
                 val lineRoom = if (fullScreen) GLOW_ROOM else 0.dp
                 val haptic = rememberHapticFeedback()
+                val hasDuet = remember(synchronizedLyrics) {
+                    synchronizedLyrics?.sentences?.any { it.agent != null } == true
+                }
+                val browsing = fullScreen && (!autoScroll || isManualScrolling || dragged)
 
                 if (synchronizedLyrics != null) LazyColumn(
                     state = lazyListState,
@@ -1089,7 +1148,9 @@ fun Lyrics(
                         Spacer(modifier = Modifier.height(maxHeight * 0.35f))
                     }
                     itemsIndexed(
-                        items = synchronizedLyrics.sentences
+                        items = synchronizedLyrics.sentences,
+                        key = { index, _ -> index },
+                        contentType = { _, _ -> 1 }
                     ) { index, sentence ->
                         val interactionSource = remember { MutableInteractionSource() }
                         val pressed by interactionSource.collectIsPressedAsState()
@@ -1101,6 +1162,7 @@ fun Lyrics(
                         val lineAlpha by animateFloatAsState(
                             targetValue = when {
                                 pressed || isCurrentLine -> 1f
+                                browsing -> BROWSING_ALPHA
                                 fullScreen -> LINE_FALLOFF_ALPHA[step]
                                 else -> 1f
                             },
@@ -1110,21 +1172,37 @@ fun Lyrics(
                             ),
                             label = ""
                         )
-                        val tailAlpha by animateFloatAsState(
-                            targetValue = if (fullScreen && isSung) 1f else UNSUNG_ALPHA,
-                            label = ""
-                        )
-                        val color by animateColorAsState(
-                            when {
-                                pressed || isCurrentLine -> Color.White
-                                fullScreen -> Color.White.copy(alpha = if (isSung) 1f else UNSUNG_ALPHA)
-                                else -> colorPalette.textDisabled
-                            },
-                            animationSpec = tween(
-                                durationMillis = LYRIC_SETTLE_MS,
-                                easing = LYRIC_EASING
+                        val split = remember(sentence) { sentence.splitBackgroundVocal() }
+                        val leadSentence = split.lead
+                        val backingSentence = split.background
+                        val useWordSync = leadSentence.isWordSynced &&
+                            isWordSyncedEnabled &&
+                            (fullScreen || isCurrentLine)
+
+                        val tailAlpha by if (fullScreen && leadSentence.isWordSynced && isWordSyncedEnabled) {
+                            animateFloatAsState(
+                                targetValue = if (isSung) 1f else UNSUNG_ALPHA,
+                                label = ""
                             )
-                        )
+                        } else {
+                            remember { mutableFloatStateOf(UNSUNG_ALPHA) }
+                        }
+
+                        val color by if (!useWordSync || sentence.text.isBlank()) {
+                            animateColorAsState(
+                                when {
+                                    pressed || isCurrentLine -> Color.White
+                                    fullScreen -> Color.White.copy(alpha = if (isSung) 1f else UNSUNG_ALPHA)
+                                    else -> colorPalette.textDisabled
+                                },
+                                animationSpec = tween(
+                                    durationMillis = LYRIC_SETTLE_MS,
+                                    easing = LYRIC_EASING
+                                )
+                            )
+                        } else {
+                            remember { mutableStateOf(Color.White) }
+                        }
                         val scale by animateFloatAsState(
                             targetValue = when {
                                 pressed -> PRESSED_LINE_SCALE
@@ -1138,7 +1216,7 @@ fun Lyrics(
                             label = ""
                         )
                         val blurRadius by animateDpAsState(
-                            targetValue = if (!fullScreen || isCurrentLine || dragged) 0.dp
+                            targetValue = if (!fullScreen || isCurrentLine || browsing) 0.dp
                             else LINE_FALLOFF_BLUR[step.coerceAtMost(LINE_FALLOFF_BLUR.lastIndex)],
                             animationSpec = tween(
                                 durationMillis = LYRIC_SETTLE_MS,
@@ -1164,8 +1242,25 @@ fun Lyrics(
                         }
                         val lineStyle = if (fullScreen) lyricStyle.copy(textAlign = lineAlign) else lyricStyle
 
+                        val behind = if (scrollRun.delta >= 0f) {
+                            index - synchronizedLyrics.index
+                        } else {
+                            synchronizedLyrics.index - index
+                        }
+                        val staggerDelay = behind.coerceIn(0, STAGGER_STEPS) *
+                            STAGGER_FRACTION * scrollRun.durationMs
+
                         val lineModifier = Modifier
                             .fillMaxWidth()
+                            .let {
+                                if (fullScreen && hasDuet && lineAlign != TextAlign.Center) {
+                                    it.padding(
+                                        start = if (lineAlign == TextAlign.End) DUET_LANE else 0.dp,
+                                        end = if (lineAlign == TextAlign.Start) DUET_LANE else 0.dp
+                                    )
+                                } else it
+                            }
+                            .let { if (fullScreen) it.clip(RoundedCornerShape(10.dp)) else it }
                             .clickable(
                                 interactionSource = interactionSource,
                                 indication = ripple(),
@@ -1186,22 +1281,23 @@ fun Lyrics(
                                 if (fullScreen) {
                                     alpha = lineAlpha
                                     transformOrigin = TransformOrigin(lineTransformOriginX, 0.5f)
+                                    translationY = if (staggerDelay > 0f) {
+                                        val elapsed = scrollSince.floatValue
+                                        scrollRun.delta * (
+                                            LYRIC_EASING.transform((elapsed / scrollRun.durationMs).coerceIn(0f, 1f)) -
+                                                LYRIC_EASING.transform(
+                                                    ((elapsed - staggerDelay) / scrollRun.durationMs).coerceIn(0f, 1f)
+                                                )
+                                            )
+                                    } else {
+                                        0f
+                                    }
                                 }
                             }
-                            .then(
-                                if (blurRadius > 0.dp) Modifier.blur(blurRadius, BlurredEdgeTreatment.Unbounded)
-                                else Modifier
-                            )
+                            .blur(blurRadius, BlurredEdgeTreatment.Unbounded)
                             .padding(vertical = if (fullScreen) 12.dp - lineRoom else 4.dp)
 
                         val nonWordModifier = if (lineRoom > 0.dp) lineModifier.padding(lineRoom) else lineModifier
-
-                        val split = remember(sentence) { sentence.splitBackgroundVocal() }
-                        val leadSentence = split.lead
-                        val backingSentence = split.background
-                        val useWordSync = leadSentence.isWordSynced &&
-                            isWordSyncedEnabled &&
-                            (fullScreen || isCurrentLine)
 
                         if (sentence.text.isBlank()) Box(
                             modifier = nonWordModifier,
@@ -1237,14 +1333,7 @@ fun Lyrics(
                                 contentAlignment = lineAlignment
                             ) else BasicText(
                                 text = leadSentence.text,
-                                style = lineStyle.color(color).let { style ->
-                                    if (fullScreen && isCurrentLine) style.copy(
-                                        shadow = Shadow(
-                                            color = Color.White.copy(alpha = 0.25f),
-                                            blurRadius = 16f
-                                        )
-                                    ) else style
-                                },
+                                style = lineStyle.color(color),
                                 modifier = nonWordModifier
                             )
                         } else {
@@ -1310,14 +1399,7 @@ fun Lyrics(
                                     modifier = Modifier.fillMaxWidth()
                                 ) else BasicText(
                                     text = leadSentence.text,
-                                    style = lineStyle.color(color).let { style ->
-                                        if (fullScreen && isCurrentLine) style.copy(
-                                            shadow = Shadow(
-                                                color = Color.White.copy(alpha = 0.25f),
-                                                blurRadius = 16f
-                                            )
-                                        ) else style
-                                    },
+                                    style = lineStyle.color(color),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .let { if (lineRoom > 0.dp) it.padding(lineRoom) else it }
