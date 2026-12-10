@@ -64,16 +64,15 @@ fun HomeScreen() {
                 key = "home",
                 topIconButtonId = R.drawable.settings,
                 onTopIconButtonClick = { settingsRoute() },
-                tabIndex = UIStatePreferences.homeScreenTabIndex,
+                tabIndex = UIStatePreferences.homeScreenTabIndex.coerceIn(0, 5),
                 onTabChange = { UIStatePreferences.homeScreenTabIndex = it },
                 tabColumnContent = {
                     tab(0, R.string.quick_picks, R.drawable.sparkles)
-                    tab(1, R.string.discover, R.drawable.globe)
-                    tab(2, R.string.songs, R.drawable.musical_notes)
-                    tab(3, R.string.playlists, R.drawable.playlist)
-                    tab(4, R.string.artists, R.drawable.person)
-                    tab(5, R.string.albums, R.drawable.disc)
-                    tab(6, R.string.local, R.drawable.download)
+                    tab(1, R.string.songs, R.drawable.musical_notes)
+                    tab(2, R.string.playlists, R.drawable.playlist)
+                    tab(3, R.string.artists, R.drawable.person)
+                    tab(4, R.string.albums, R.drawable.disc)
+                    tab(5, R.string.local, R.drawable.download)
                 }
             ) { currentTabIndex ->
                 saveableStateHolder.SaveableStateProvider(key = currentTabIndex) {
@@ -90,23 +89,19 @@ fun HomeScreen() {
                                     p3 = it.channel?.name == "YouTube Music"
                                 )
                             },
-                            onSearchClick = onSearchClick
-                        )
-
-                        1 -> HomeDiscovery(
                             onMoodClick = { mood -> moodRoute(mood.toUiMood()) },
                             onNewReleaseAlbumClick = { albumRoute(it) },
-                            onSearchClick = onSearchClick,
                             onMoreMoodsClick = { moreMoodsRoute() },
                             onMoreAlbumsClick = { moreAlbumsRoute() },
-                            onPlaylistClick = { playlistRoute(it, null, null, true) }
-                        )
-
-                        2 -> HomeSongs(
+                            onBrowsePlaylistClick = { playlistRoute(it, null, null, true) },
                             onSearchClick = onSearchClick
                         )
 
-                        3 -> HomePlaylists(
+                        1 -> HomeSongs(
+                            onSearchClick = onSearchClick
+                        )
+
+                        2 -> HomePlaylists(
                             onBuiltInPlaylist = { builtInPlaylistRoute(it) },
                             onPlaylistClick = { localPlaylistRoute(it.id) },
                             onPipedPlaylistClick = { session, playlist ->
@@ -119,17 +114,17 @@ fun HomeScreen() {
                             onSearchClick = onSearchClick
                         )
 
-                        4 -> HomeArtistList(
+                        3 -> HomeArtistList(
                             onArtistClick = { artistRoute(it.id) },
                             onSearchClick = onSearchClick
                         )
 
-                        5 -> HomeAlbums(
+                        4 -> HomeAlbums(
                             onAlbumClick = { albumRoute(it.id) },
                             onSearchClick = onSearchClick
                         )
 
-                        6 -> HomeLocalSongs(
+                        5 -> HomeLocalSongs(
                             onSearchClick = onSearchClick
                         )
                     }
