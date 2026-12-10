@@ -23,6 +23,7 @@ object DataPreferences : GlobalPreferencesHolder() {
     val topListPeriodProperty = enum(TopListPeriod.AllTime)
     var topListPeriod by topListPeriodProperty
     var versionCheckPeriod by enum(VersionCheckPeriod.Daily)
+    var lastNotifiedVersion by string("")
 
     /** The shelves last shown under quick picks, so they survive going offline. */
     var cachedQuickPicks by json(Innertube.RelatedPage())

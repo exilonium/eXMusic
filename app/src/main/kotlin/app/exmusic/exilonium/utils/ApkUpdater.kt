@@ -2,7 +2,10 @@ package app.exmusic.exilonium.utils
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import app.exmusic.exilonium.BuildConfig
 import app.exmusic.exilonium.UpdateState
 import app.exmusic.exilonium.setUpdateState
@@ -16,17 +19,28 @@ import java.util.concurrent.TimeUnit
 private const val APK_DIR = "updates"
 private const val APK_FILENAME = "update.apk"
 
+@Volatile
+private var downloadCancelled = false
+
+fun cancelDownload() {
+    downloadCancelled = true
+}
+
 fun apkFile(context: Context) =
     File(context.cacheDir, "$APK_DIR/$APK_FILENAME")
 
 fun cleanupApk(context: Context) {
-    runCatching { apkFile(context).delete() }
+    try {
+        apkFile(context).delete()
+    } catch (_: SecurityException) {
+    }
     setUpdateState(UpdateState.Idle)
 }
 
 suspend fun downloadApk(context: Context, downloadUrl: String) = withContext(Dispatchers.IO) {
     val apk = apkFile(context).also { it.parentFile?.mkdirs() }
 
+    downloadCancelled = false
     setUpdateState(UpdateState.Downloading(0f))
 
     runCatching {
@@ -47,6 +61,10 @@ suspend fun downloadApk(context: Context, downloadUrl: String) = withContext(Dis
                 var lastPct = -1
                 var n: Int
                 while (input.read(buf).also { n = it } != -1) {
+                    if (downloadCancelled) {
+                        cleanupApk(context)
+                        return@withContext
+                    }
                     out.write(buf, 0, n)
                     downloaded += n
                     if (totalBytes != null) {
@@ -60,6 +78,16 @@ suspend fun downloadApk(context: Context, downloadUrl: String) = withContext(Dis
             }
         }
 
+        val expectedPkg = context.packageName.removeSuffix(".debug")
+        val archivePkg = runCatching {
+            context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)?.packageName
+        }.getOrNull()
+        if (archivePkg != expectedPkg) {
+            apk.delete()
+            setUpdateState(UpdateState.Failed("Invalid APK package"))
+            return@withContext
+        }
+
         val uri = FileProvider.getUriForFile(
             context,
             "${BuildConfig.APPLICATION_ID}.fileprovider",
@@ -69,11 +97,28 @@ suspend fun downloadApk(context: Context, downloadUrl: String) = withContext(Dis
         setUpdateState(UpdateState.ReadyToInstall(uri))
     }.onFailure { e ->
         e.printStackTrace()
-        cleanupApk(context)
+        apk.delete()
+        if (downloadCancelled) {
+            setUpdateState(UpdateState.Idle)
+        } else {
+            setUpdateState(UpdateState.Failed(e.localizedMessage ?: "Download failed"))
+        }
     }
 }
 
 fun launchInstall(context: Context, uri: android.net.Uri) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+        !context.packageManager.canRequestPackageInstalls()
+    ) {
+        val opened = runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+                    .setData("package:${context.packageName}".toUri())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }.isSuccess
+        if (opened) return
+    }
     val intent = Intent(Intent.ACTION_VIEW).apply {
         setDataAndType(uri, "application/vnd.android.package-archive")
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

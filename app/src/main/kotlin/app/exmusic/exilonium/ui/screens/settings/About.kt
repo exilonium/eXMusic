@@ -3,6 +3,7 @@ package app.exmusic.exilonium.ui.screens.settings
 import android.Manifest
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
@@ -24,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -39,13 +41,16 @@ import app.exmusic.core.ui.LocalAppearance
 import app.exmusic.core.ui.utils.isAtLeastAndroid13
 import app.exmusic.core.ui.utils.isCompositionLaunched
 import app.exmusic.exilonium.BuildConfig
+import app.exmusic.exilonium.MainActivity
 import app.exmusic.exilonium.R
 import app.exmusic.exilonium.UpdateState
 import app.exmusic.exilonium.preferences.DataPreferences
+import app.exmusic.exilonium.service.ServiceNotifications
 import app.exmusic.exilonium.setUpdateState
 import app.exmusic.exilonium.ui.components.themed.CircularProgressIndicator
 import app.exmusic.exilonium.ui.components.themed.DefaultDialog
 import app.exmusic.exilonium.ui.screens.Route
+import app.exmusic.exilonium.utils.activityPendingIntent
 import app.exmusic.exilonium.utils.bold
 import app.exmusic.exilonium.utils.center
 import app.exmusic.exilonium.utils.cleanupApk
@@ -102,6 +107,10 @@ class VersionCheckWorker(
     companion object {
         private const val WORK_TAG = "version_check_worker"
         private const val LAUNCH_CHECK_TAG = "version_check_launch"
+        private const val LAUNCH_CHECK_COOLDOWN_MS = 3_600_000L
+
+        @Volatile
+        private var lastLaunchCheckElapsedMs = 0L
 
         fun upsert(context: Context, period: Duration?) = runCatching {
             val workManager = WorkManager.getInstance(context)
@@ -130,23 +139,27 @@ class VersionCheckWorker(
             Unit
         }.also { it.exceptionOrNull()?.printStackTrace() }
 
-        fun checkNow(context: Context) = runCatching {
-            val request = OneTimeWorkRequestBuilder<VersionCheckWorker>()
-                .addTag(LAUNCH_CHECK_TAG)
-                .setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED))
-                .build()
+        fun checkNow(context: Context) {
+            val now = SystemClock.elapsedRealtime()
+            if (lastLaunchCheckElapsedMs != 0L && now - lastLaunchCheckElapsedMs < LAUNCH_CHECK_COOLDOWN_MS) return
+            lastLaunchCheckElapsedMs = now
 
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                LAUNCH_CHECK_TAG,
-                ExistingWorkPolicy.REPLACE,
-                request
-            )
-        }.also { it.exceptionOrNull()?.printStackTrace() }
+            runCatching {
+                val request = OneTimeWorkRequestBuilder<VersionCheckWorker>()
+                    .addTag(LAUNCH_CHECK_TAG)
+                    .setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED))
+                    .build()
+
+                WorkManager.getInstance(context).enqueueUniqueWork(
+                    LAUNCH_CHECK_TAG,
+                    ExistingWorkPolicy.REPLACE,
+                    request
+                )
+            }.also { it.exceptionOrNull()?.printStackTrace() }
+        }
     }
 
     override suspend fun doWork(): Result = with(applicationContext) {
-        if (isAtLeastAndroid13 && !hasPermission(permission)) return Result.retry()
-
         cleanupApk(this)
 
         val result = withContext(Dispatchers.IO) {
@@ -156,13 +169,24 @@ class VersionCheckWorker(
         }
 
         result?.getOrNull()?.let { release ->
-            val apkUrl = release.assets.firstOrNull {
-                it.contentType == "application/vnd.android.package-archive" &&
-                    it.state == Release.Asset.State.Uploaded
-            }?.downloadUrl?.toString()
+            val apkUrl = release.selectApkUrl()
 
             if (apkUrl != null) {
                 setUpdateState(UpdateState.Available(release, apkUrl))
+                if (
+                    release.tag != DataPreferences.lastNotifiedVersion &&
+                    (!isAtLeastAndroid13 || hasPermission(permission))
+                ) {
+                    DataPreferences.lastNotifiedVersion = release.tag
+                    ServiceNotifications.version.sendNotification(this) {
+                        setSmallIcon(R.drawable.download)
+                            .setContentTitle(getString(R.string.new_version_available))
+                            .setContentText(release.name ?: release.tag)
+                            .setContentIntent(activityPendingIntent<MainActivity>())
+                            .setAutoCancel(true)
+                            .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    }
+                }
             }
         }
 
@@ -172,6 +196,24 @@ class VersionCheckWorker(
             else -> Result.failure()
         }
     }
+}
+
+private fun Release.selectApkUrl(): String? {
+    val apks = assets.filter {
+        it.contentType == "application/vnd.android.package-archive" &&
+            it.state == Release.Asset.State.Uploaded
+    }
+    Build.SUPPORTED_ABIS.forEach { abi ->
+        val token = when {
+            abi.contains("arm64", ignoreCase = true) -> "arm64"
+            abi.contains("x86_64", ignoreCase = true) -> "x64"
+            else -> abi
+        }
+        apks.firstOrNull {
+            it.name.contains(token, ignoreCase = true) || it.name.contains(abi, ignoreCase = true)
+        }?.let { return it.downloadUrl.toString() }
+    }
+    return apks.firstOrNull()?.downloadUrl?.toString()
 }
 
 private suspend fun Version.getNewerVersion(
@@ -302,10 +344,7 @@ fun About() = SettingsCategoryScreen(
 
             LaunchedEffect(newerVersion) {
                 newerVersion?.getOrNull()?.let { release ->
-                    val apkUrl = release.assets.firstOrNull {
-                        it.contentType == "application/vnd.android.package-archive" &&
-                            it.state == Release.Asset.State.Uploaded
-                    }?.downloadUrl?.toString()
+                    val apkUrl = release.selectApkUrl()
 
                     if (apkUrl != null) {
                         setUpdateState(UpdateState.Available(release, apkUrl))

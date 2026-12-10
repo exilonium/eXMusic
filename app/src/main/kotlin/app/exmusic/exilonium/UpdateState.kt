@@ -10,6 +10,7 @@ sealed interface UpdateState {
     data class Available(val release: Release, val apkUrl: String) : UpdateState
     data class Downloading(val progress: Float) : UpdateState
     data class ReadyToInstall(val uri: Uri) : UpdateState
+    data class Failed(val message: String) : UpdateState
 }
 
 private val mutableUpdateState = MutableStateFlow<UpdateState>(UpdateState.Idle)

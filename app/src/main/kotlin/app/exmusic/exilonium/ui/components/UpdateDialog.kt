@@ -28,6 +28,7 @@ import app.exmusic.exilonium.ui.components.themed.DialogTextButton
 import app.exmusic.exilonium.ui.components.themed.LinearProgressIndicator
 import app.exmusic.exilonium.updateState
 import app.exmusic.exilonium.utils.bold
+import app.exmusic.exilonium.utils.cancelDownload
 import app.exmusic.exilonium.utils.center
 import app.exmusic.exilonium.utils.downloadApk
 import app.exmusic.exilonium.utils.launchInstall
@@ -173,6 +174,13 @@ fun UpdateDialog(
                 } else {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
+
+                Spacer(Modifier.height(16.dp))
+
+                DialogTextButton(
+                    text = stringResource(R.string.cancel),
+                    onClick = { cancelDownload() }
+                )
             }
 
             is UpdateState.ReadyToInstall -> DefaultDialog(
@@ -203,6 +211,22 @@ fun UpdateDialog(
                         }
                     )
                 }
+            }
+
+            is UpdateState.Failed -> DefaultDialog(
+                onDismiss = { setUpdateState(UpdateState.Idle) }
+            ) {
+                BasicText(
+                    text = currentState.message,
+                    style = typography.s.semiBold.center
+                )
+
+                Spacer(Modifier.height(16.dp))
+
+                DialogTextButton(
+                    text = stringResource(R.string.cancel),
+                    onClick = { setUpdateState(UpdateState.Idle) }
+                )
             }
 
             is UpdateState.Idle -> Unit

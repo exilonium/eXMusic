@@ -190,6 +190,9 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
     override fun onStart() {
         super.onStart()
         bindService(intent<PlayerService>(), serviceConnection, BIND_AUTO_CREATE)
+        if (DataPreferences.versionCheckPeriod.period != null) {
+            VersionCheckWorker.checkNow(this)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
