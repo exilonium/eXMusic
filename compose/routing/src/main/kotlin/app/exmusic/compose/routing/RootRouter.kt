@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.rememberTransition
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -19,6 +20,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 
 typealias TransitionScope<T> = AnimatedContentTransitionScope<T>
 typealias TransitionSpec<T> = TransitionScope<T>.() -> ContentTransform
@@ -193,11 +196,29 @@ private fun RouteHandler(
         modifier = modifier
     ) {
         val scope = remember(it) { it.scope() }
+        val blockInput = it != transitionState.targetState ||
+            (it != null && transitionState.currentState != transitionState.targetState)
 
         LaunchedEffect(predictiveBackProgress, scope) {
             if (predictiveBackProgress == null && scope.child == null) router.current = scope
         }
 
-        scope.content()
+        Box(
+            modifier = if (blockInput) {
+                Modifier.pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial).changes.forEach { change ->
+                                change.consume()
+                            }
+                        }
+                    }
+                }
+            } else {
+                Modifier
+            }
+        ) {
+            scope.content()
+        }
     }
 }
