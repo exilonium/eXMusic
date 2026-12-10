@@ -24,6 +24,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,8 +32,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +52,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -955,27 +957,29 @@ fun Lyrics(
             transitionSpec = { fadeIn() togetherWith fadeOut() },
             label = ""
         ) { synchronized ->
-            val lazyListState = rememberLazyListState()
+            @OptIn(ExperimentalFoundationApi::class)
+            val cacheWindow = remember { LazyLayoutCacheWindow(ahead = 150.dp, behind = 100.dp) }
+
+            @OptIn(ExperimentalFoundationApi::class)
+            val lazyListState = rememberLazyListState(cacheWindow = cacheWindow)
             if (synchronized) {
                 // Bumped whenever a line is tapped, so the scroll loop restarts and re-centers on
                 // the line we just seeked to instead of waiting for the next poll
                 var seekTrigger by remember { mutableIntStateOf(0) }
 
-                // Reading ahead means scrolling away from the playing line, so the automatic
-                // scrolling stands down while a user drag or fling is in progress and for a moment
-                // after it settles, then re-centers. Without tracking programmatic scrolls vs user
-                // scroll/fling, lifting a finger after a fling would start the resume timer early
-                // or let auto-scroll fight the fling.
-                var scrollInCode by remember(synchronizedLyrics) { mutableStateOf(false) }
-                val dragged by lazyListState.interactionSource.collectIsDraggedAsState()
-                val isManualScrolling by remember(lazyListState, dragged) {
-                    derivedStateOf { dragged || (lazyListState.isScrollInProgress && !scrollInCode) }
-                }
-                var autoScroll by remember(synchronizedLyrics) { mutableStateOf(true) }
+                var browsingByDrag by remember(synchronizedLyrics) { mutableStateOf(false) }
                 val controlsOnScroll = rememberLyricsControlsOnScroll(
                     onReveal = onShowControls,
                     onHide = onHideControls
                 )
+
+                LaunchedEffect(lazyListState) {
+                    lazyListState.interactionSource.interactions.collect { interaction ->
+                        if (interaction is DragInteraction.Start) {
+                            browsingByDrag = true
+                        }
+                    }
+                }
 
                 val activeIndex = synchronizedLyrics?.index ?: 0
                 val activeTargetIndex = if (fullScreen) {
@@ -989,18 +993,17 @@ fun Lyrics(
                     }
                 }
 
-                LaunchedEffect(isPlaying) {
-                    if (isPlaying && !isManualScrolling) {
-                        autoScroll = true
+                LaunchedEffect(browsingByDrag, activeOnScreen, lazyListState.isScrollInProgress, isPlaying) {
+                    if (isPlaying && browsingByDrag && activeOnScreen && !lazyListState.isScrollInProgress) {
+                        delay(SNAP_BACK_NEAR_MS)
+                        browsingByDrag = false
                     }
                 }
 
-                LaunchedEffect(isManualScrolling, isPlaying, activeOnScreen) {
-                    if (isManualScrolling) {
-                        autoScroll = false
-                    } else if (!autoScroll && isPlaying) {
-                        delay(if (activeOnScreen) SNAP_BACK_NEAR_MS else SNAP_BACK_FAR_MS)
-                        autoScroll = true
+                LaunchedEffect(browsingByDrag, lazyListState.isScrollInProgress, isPlaying) {
+                    if (isPlaying && browsingByDrag && !lazyListState.isScrollInProgress) {
+                        delay(SNAP_BACK_FAR_MS)
+                        browsingByDrag = false
                     }
                 }
 
@@ -1045,10 +1048,9 @@ fun Lyrics(
                     density,
                     if (fullScreen) Unit else animatedHeight,
                     seekTrigger,
-                    autoScroll,
-                    isManualScrolling
+                    browsingByDrag
                 ) {
-                    if (!autoScroll || isManualScrolling) return@LaunchedEffect
+                    if (browsingByDrag) return@LaunchedEffect
                     val currentSynchronizedLyrics = synchronizedLyrics ?: return@LaunchedEffect
                     if (fullScreen) {
                         snapshotFlow { lazyListState.layoutInfo }.first { it.viewportSize.height > 0 }
@@ -1072,44 +1074,34 @@ fun Lyrics(
 
                     val visible = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
 
-                    scrollInCode = true
-                    try {
-                        when {
-                            !shouldAnimate -> lazyListState.scrollToItem(
-                                index = targetIndex,
-                                scrollOffset = centerOffset
-                            )
+                    when {
+                        !shouldAnimate -> lazyListState.scrollToItem(
+                            index = targetIndex,
+                            scrollOffset = centerOffset
+                        )
 
-                            visible != null -> {
-                                val distance = (visible.offset - centerOffset).toFloat()
-                                val span = if (fullScreen) {
-                                    val sentences = currentSynchronizedLyrics.sentences
-                                    val current = sentences.getOrNull(currentSynchronizedLyrics.index)
-                                    val next = sentences.getOrNull(currentSynchronizedLyrics.index + 1)
-                                    val gap = if (current != null && next != null) {
-                                        next.startMs - current.endMs
-                                    } else {
-                                        SCROLL_LEAD_MIN_MS
-                                    }
-                                    val leadMs = gap.coerceIn(SCROLL_LEAD_MIN_MS, SCROLL_LEAD_MAX_MS).toInt()
-                                    scrollRun = LyricScrollRun(scrollRun.id + 1, distance, leadMs)
-                                    leadMs
-                                } else {
-                                    LYRIC_SETTLE_MS
-                                }
-                                lazyListState.animateScrollBy(
-                                    value = distance,
-                                    animationSpec = tween(durationMillis = span, easing = LYRIC_EASING)
-                                )
+                        visible != null && fullScreen -> {
+                            val distance = visible.offset.toFloat()
+                            val sentences = currentSynchronizedLyrics.sentences
+                            val current = sentences.getOrNull(currentSynchronizedLyrics.index)
+                            val next = sentences.getOrNull(currentSynchronizedLyrics.index + 1)
+                            val gap = if (current != null && next != null) {
+                                next.startMs - current.endMs
+                            } else {
+                                SCROLL_LEAD_MIN_MS
                             }
-
-                            else -> lazyListState.animateScrollToItem(
-                                index = targetIndex,
-                                scrollOffset = centerOffset
+                            val span = gap.coerceIn(SCROLL_LEAD_MIN_MS, SCROLL_LEAD_MAX_MS).toInt()
+                            scrollRun = LyricScrollRun(scrollRun.id + 1, distance, span)
+                            lazyListState.animateScrollBy(
+                                value = distance,
+                                animationSpec = tween(durationMillis = span, easing = LYRIC_EASING)
                             )
                         }
-                    } finally {
-                        scrollInCode = false
+
+                        else -> lazyListState.animateScrollToItem(
+                            index = targetIndex,
+                            scrollOffset = centerOffset
+                        )
                     }
                 }
 
@@ -1125,12 +1117,12 @@ fun Lyrics(
                 val hasDuet = remember(synchronizedLyrics) {
                     synchronizedLyrics?.sentences?.any { it.agent != null } == true
                 }
-                val browsing = fullScreen && (!autoScroll || isManualScrolling || dragged)
+                val browsing = fullScreen && browsingByDrag
 
                 if (synchronizedLyrics != null) LazyColumn(
                     state = lazyListState,
                     horizontalAlignment = if (fullScreen) Alignment.Start else Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+                    verticalArrangement = if (fullScreen) Arrangement.Top else Arrangement.Center,
                     contentPadding = if (fullScreen) PaddingValues(
                         top = 56.dp - lineRoom,
                         bottom = maxHeight * 0.8f,
@@ -1159,19 +1151,22 @@ fun Lyrics(
                             .coerceAtMost(LINE_FALLOFF_ALPHA.lastIndex)
                         val isSung = index < synchronizedLyrics.index
 
-                        val lineAlpha by animateFloatAsState(
-                            targetValue = when {
-                                pressed || isCurrentLine -> 1f
-                                browsing -> BROWSING_ALPHA
-                                fullScreen -> LINE_FALLOFF_ALPHA[step]
-                                else -> 1f
-                            },
-                            animationSpec = tween(
-                                durationMillis = LYRIC_SETTLE_MS,
-                                easing = LYRIC_EASING
-                            ),
-                            label = ""
-                        )
+                        val lineAlpha by if (fullScreen) {
+                            animateFloatAsState(
+                                targetValue = when {
+                                    pressed || isCurrentLine -> 1f
+                                    browsing -> BROWSING_ALPHA
+                                    else -> LINE_FALLOFF_ALPHA[step]
+                                },
+                                animationSpec = tween(
+                                    durationMillis = LYRIC_SETTLE_MS,
+                                    easing = LYRIC_EASING
+                                ),
+                                label = ""
+                            )
+                        } else {
+                            remember { mutableFloatStateOf(1f) }
+                        }
                         val split = remember(sentence) { sentence.splitBackgroundVocal() }
                         val leadSentence = split.lead
                         val backingSentence = split.background
@@ -1215,15 +1210,19 @@ fun Lyrics(
                             ),
                             label = ""
                         )
-                        val blurRadius by animateDpAsState(
-                            targetValue = if (!fullScreen || isCurrentLine || browsing) 0.dp
-                            else LINE_FALLOFF_BLUR[step.coerceAtMost(LINE_FALLOFF_BLUR.lastIndex)],
-                            animationSpec = tween(
-                                durationMillis = LYRIC_SETTLE_MS,
-                                easing = LYRIC_EASING
-                            ),
-                            label = ""
-                        )
+                        val blurRadius by if (fullScreen) {
+                            animateDpAsState(
+                                targetValue = if (isCurrentLine || browsing) 0.dp
+                                else LINE_FALLOFF_BLUR[step.coerceAtMost(LINE_FALLOFF_BLUR.lastIndex)],
+                                animationSpec = tween(
+                                    durationMillis = LYRIC_SETTLE_MS,
+                                    easing = LYRIC_EASING
+                                ),
+                                label = ""
+                            )
+                        } else {
+                            remember { mutableStateOf(0.dp) }
+                        }
 
                         val lineAlign = if (!fullScreen) TextAlign.Center else when (sentence.agent?.lowercase()) {
                             "v2", "v2000", "opposite", "right" -> TextAlign.End
@@ -1272,7 +1271,7 @@ fun Lyrics(
                                         .coerceAtLeast(0L)
                                 )
                                 synchronizedLyrics.update()
-                                autoScroll = true
+                                browsingByDrag = false
                                 seekTrigger++
                             }
                             .graphicsLayer {
@@ -1294,7 +1293,10 @@ fun Lyrics(
                                     }
                                 }
                             }
-                            .blur(blurRadius, BlurredEdgeTreatment.Unbounded)
+                            .let {
+                                if (fullScreen) it.blur(blurRadius, BlurredEdgeTreatment.Unbounded)
+                                else it
+                            }
                             .padding(vertical = if (fullScreen) 12.dp - lineRoom else 4.dp)
 
                         val nonWordModifier = if (lineRoom > 0.dp) lineModifier.padding(lineRoom) else lineModifier

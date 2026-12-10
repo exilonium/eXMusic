@@ -556,12 +556,18 @@ fun Player(
                 val artworkX = lerp(expandedX, collapsedX, lyricsProgress)
                 val artworkY = lerp(expandedY, collapsedY, lyricsProgress)
 
-                if (lyricsProgress > 0.55f) Box(
+                val lyricsPanelVisible = isShowingLyricsDialog && lyricsProgress >= 0.99f
+                val lyricsPanelAlpha by animateFloatAsState(
+                    targetValue = if (lyricsPanelVisible) 1f else 0f,
+                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                    label = "lyricsPanelAlpha"
+                )
+
+                if (isShowingLyricsDialog || lyricsProgress > 0f) Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .graphicsLayer {
-                            alpha = ((lyricsProgress - 0.55f) / 0.45f).coerceIn(0f, 1f)
-                        }
+                        .offset { if (lyricsPanelVisible) IntOffset.Zero else IntOffset(100_000, 0) }
+                        .graphicsLayer { alpha = if (lyricsPanelVisible) lyricsPanelAlpha else 0f }
                 ) {
                     LyricsDialog(
                         onDismiss = { isShowingLyricsDialog = false },
