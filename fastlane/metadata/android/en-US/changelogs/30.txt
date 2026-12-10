@@ -1,0 +1,13 @@
+* Unified Quick Picks and Discover into one home screen with Speed Dial and pull-to-refresh
+* Redesigned fullscreen lyrics with dual-singer alignment, background vocals, and auto-hide lock toggle
+* Added lyrics button to the Classic player UI
+* Improved Pick lyrics dialog with Word Synced, Synced, and Unsynced tabs plus search
+* Added Material 3 switches, wavy progress indicators, loading indicator on play button, and haptics
+* Added song swipe actions with undo snackbar
+* Added Zemer stream fallback and improved playback retry handling
+* Fixed offline playback of cached songs
+* Fixed lyrics scrolling out of view and auto-hide closing while queue is open
+* Fixed accidental song selection when tapping during screen transitions
+* Fixed squished playlist sort arrow and misaligned collapsed queue handle
+* Optimized seekbar drawing, aurora blur, and swipe performance
+* Updated translations across 16 languages
