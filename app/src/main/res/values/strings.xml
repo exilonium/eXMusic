@@ -145,6 +145,8 @@
     <string name="error_refetch_thumbnail">Failed to refetch thumbnail</string>
     <string name="pick_from_lrclib">Pick lyrics from lrclib.net</string>
     <string name="pick_lyrics">Pick lyrics</string>
+    <string name="lyrics_controls_locked">Autohide off</string>
+    <string name="lyrics_controls_unlocked">Autohide on</string>
     <string name="set_lyrics_start_offset">Set start offset</string>
     <string name="set_lyrics_start_offset_description">Offsets the synchronized lyrics by the current playback time</string>
     <string name="playback_speed">Speed</string>

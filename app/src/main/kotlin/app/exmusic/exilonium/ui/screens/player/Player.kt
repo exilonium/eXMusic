@@ -7,8 +7,10 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -63,6 +65,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -119,6 +122,7 @@ import app.exmusic.exilonium.utils.medium
 import app.exmusic.exilonium.utils.performConfirmHaptic
 import app.exmusic.exilonium.utils.performDragEndHaptic
 import app.exmusic.exilonium.utils.performDragStartHaptic
+import app.exmusic.exilonium.utils.performToggleHaptic
 import app.exmusic.exilonium.utils.positionAndDurationState
 import app.exmusic.exilonium.utils.rememberEqualizerLauncher
 import app.exmusic.exilonium.utils.rememberHapticFeedback
@@ -128,6 +132,7 @@ import app.exmusic.exilonium.utils.secondary
 import app.exmusic.exilonium.utils.semiBold
 import app.exmusic.exilonium.utils.shouldBePlaying
 import app.exmusic.exilonium.utils.thumbnail
+import app.exmusic.exilonium.utils.toast
 import app.exmusic.providers.innertube.models.NavigationEndpoint
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
@@ -417,6 +422,7 @@ fun Player(
         var isShowingStatsForNerds by rememberSaveable { mutableStateOf(false) }
         var isShowingLyricsDialog by rememberSaveable { mutableStateOf(false) }
         var hideLyricsControls by rememberSaveable(isShowingLyricsDialog) { mutableStateOf(false) }
+        var lockLyricsControls by rememberSaveable { mutableStateOf(false) }
         val playerBottomSheetState = rememberBottomSheetState(
             dismissedBound = 64.dp + horizontalBottomPaddingValues.calculateBottomPadding(),
             expandedBound = layoutState.expandedBound
@@ -424,12 +430,14 @@ fun Player(
         LaunchedEffect(
             isShowingLyricsDialog,
             hideLyricsControls,
+            lockLyricsControls,
             shouldBePlaying,
             playerBottomSheetState.collapsed
         ) {
             if (
                 isShowingLyricsDialog &&
                 !hideLyricsControls &&
+                !lockLyricsControls &&
                 shouldBePlaying &&
                 playerBottomSheetState.collapsed
             ) {
@@ -442,6 +450,16 @@ fun Player(
             animationSpec = tween(280, easing = FastOutSlowInEasing),
             label = "lyricsProgress"
         )
+        val controlsWeight by animateFloatAsState(
+            targetValue = if (
+                isShowingLyricsDialog &&
+                hideLyricsControls &&
+                playerBottomSheetState.collapsed
+            ) 0.001f else 1f,
+            animationSpec = tween(280, easing = FastOutSlowInEasing),
+            label = "controlsWeight"
+        )
+        val containerBottomPadding = lerp(0.dp, playerBottomSheetState.collapsedBound, controlsWeight)
 
         if (AppearancePreferences.aurora) AuroraBackground(
             artworkUri = metadata?.artworkUri,
@@ -471,10 +489,7 @@ fun Player(
                     .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
                     .asPaddingValues()
             )
-            .padding(
-                bottom = if (isShowingLyricsDialog && hideLyricsControls) 0.dp
-                else playerBottomSheetState.collapsedBound
-            )
+            .padding(bottom = containerBottomPadding)
 
         val thumbnailContent: @Composable (modifier: Modifier) -> Unit = { innerModifier ->
             Pip(
@@ -613,16 +628,6 @@ fun Player(
             targetValue = if (isShowingLyricsDialog) 3.6f else 1.25f,
             animationSpec = tween(280, easing = FastOutSlowInEasing),
             label = "topWeight"
-        )
-
-        val controlsWeight by animateFloatAsState(
-            targetValue = if (
-                isShowingLyricsDialog &&
-                hideLyricsControls &&
-                playerBottomSheetState.collapsed
-            ) 0.001f else 1f,
-            animationSpec = tween(280, easing = FastOutSlowInEasing),
-            label = "controlsWeight"
         )
 
         if (isLandscape) Row(
@@ -783,6 +788,45 @@ fun Player(
                         .padding(10.dp)
                         .size(20.dp)
                 )
+
+                AnimatedVisibility(
+                    visible = isShowingLyricsDialog,
+                    enter = fadeIn() + expandHorizontally(),
+                    exit = fadeOut() + shrinkHorizontally()
+                ) {
+                    val context = LocalContext.current
+                    val haptic = rememberHapticFeedback()
+
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (lockLyricsControls) colorPalette.accent
+                                else colorPalette.text.copy(alpha = 0.14f)
+                            )
+                            .clickable {
+                                lockLyricsControls = !lockLyricsControls
+                                if (lockLyricsControls) hideLyricsControls = false
+                                haptic.performToggleHaptic(lockLyricsControls)
+                                context.toast(
+                                    if (lockLyricsControls) R.string.lyrics_controls_locked
+                                    else R.string.lyrics_controls_unlocked
+                                )
+                            }
+                            .padding(horizontal = 9.dp, vertical = 6.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.lock),
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(
+                                if (lockLyricsControls) colorPalette.onAccent else colorPalette.text
+                            ),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
             },
             afterContent = {
                 IconButton(
