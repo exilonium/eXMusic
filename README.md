@@ -23,20 +23,30 @@
 
 ## Screenshots
 
+<div align="center">
+
 <table>
   <tr>
-    <td align="center"><img src="./docs/screenshots/home.png" width="200" alt="Home feed with quick picks" /><br /><sub>Home feed</sub></td>
-    <td align="center"><img src="./docs/screenshots/player.png" width="200" alt="Player with aurora background" /><br /><sub>Player</sub></td>
-    <td align="center"><img src="./docs/screenshots/lyrics.png" width="200" alt="Synchronized lyrics" /><br /><sub>Synced lyrics</sub></td>
+    <td align="center"><img src="./docs/screenshots/home.png" width="200" alt="Home feed with quick picks and speed dial" /><br /><sub>Home feed</sub></td>
+    <td align="center"><img src="./docs/screenshots/player-lyrics.png" width="200" alt="Player with aurora background and synced lyrics" /><br /><sub>Player &amp; synced lyrics</sub></td>
+    <td align="center"><img src="./docs/screenshots/lyrics-fullscreen.png" width="200" alt="Fullscreen word-synced lyrics" /><br /><sub>Fullscreen lyrics</sub></td>
     <td align="center"><img src="./docs/screenshots/queue.png" width="200" alt="Playback queue" /><br /><sub>Queue</sub></td>
   </tr>
   <tr>
+    <td align="center"><img src="./docs/screenshots/player-modern.png" width="200" alt="Modern player layout" /><br /><sub>Modern layout</sub></td>
     <td align="center"><img src="./docs/screenshots/search-suggestions.png" width="200" alt="Search suggestions while typing" /><br /><sub>Instant search</sub></td>
     <td align="center"><img src="./docs/screenshots/search-results.png" width="200" alt="Search results grouped by type" /><br /><sub>Search results</sub></td>
-    <td align="center"><img src="./docs/screenshots/player-modern.png" width="200" alt="Modern player layout" /><br /><sub>Modern layout</sub></td>
     <td align="center"><img src="./docs/screenshots/settings.png" width="200" alt="Player settings" /><br /><sub>Settings</sub></td>
   </tr>
+  <tr>
+    <td align="center"><img src="./docs/screenshots/swipe-play-next.png" width="200" alt="Swipe right to play next" /><br /><sub>Swipe: play next</sub></td>
+    <td align="center"><img src="./docs/screenshots/swipe-left-enqueue.png" width="200" alt="Swipe left to enqueue" /><br /><sub>Swipe: enqueue</sub></td>
+    <td align="center"><img src="./docs/screenshots/swipe-left-extreme-delete.png" width="200" alt="Deep swipe left to remove or hide" /><br /><sub>Swipe: remove / hide</sub></td>
+    <td align="center"><img src="./docs/screenshots/undo-snack-bar.png" width="200" alt="Undo snackbar after removing a song" /><br /><sub>Undo snackbar</sub></td>
+  </tr>
 </table>
+
+</div>
 
 ---
 
@@ -56,20 +66,22 @@
 #### Playback & Audio
 
 - Ad-free songs, albums, artists, and playlists from YouTube Music
-- Offline track cache with a configurable size limit
+- Offline track cache with a configurable size limit and background pre-caching
 - Crossfade, volume normalization, skip silence, speed, and pitch
-- Background playback, sleep timer, and Android Auto
-- SponsorBlock segment skipping
+- Background playback, sleep timer, Android Auto, and slide-to-seek miniplayer
+- SponsorBlock segment skipping with timeline markers
+- Automatic stream fallback for reliable playback
 
     </td>
     <td width="50%" valign="top">
 
 #### Discovery, Lyrics & Library
 
-- Home feed with charts, new releases, and mood playlists
+- Quick Picks and Speed Dial home feed with pull-to-refresh, charts, and moods
 - Live search suggestions grouped by songs, albums, artists, and playlists
-- Plain, synced, and word-level lyrics from LRCLIB and KuGou with time offset
-- Local playlists plus YouTube and RFC 4180 CSV import
+- Word-by-word, line-synced, and plain lyrics from multiple sources with manual picker and timing offset
+- Fullscreen lyrics view with duet alignment, background vocals, and lockable controls
+- Local playlists, swipe actions with undo, and YouTube / CSV import
 - Opens YouTube and YouTube Music links directly
 
     </td>
@@ -84,12 +96,13 @@
 Relative to [ViTune](https://github.com/bartoostveen/ViTune):
 
 - Aurora player with an album-art gradient behind frosted controls and a glass queue sheet
+- Unified Quick Picks, Speed Dial, and home shelves fetched directly from YouTube
 - Rebuilt search with a shared bar across tabs, playable suggestions, and an "All" results tab
+- Fullscreen and inline word-by-word lyrics (LyricsPlus, lrc.red, BetterLyrics/Unison, LRCLIB, KuGou) with dual-singer alignment, background vocals, gap loader, offset dial, and multi-mode picker
+- Material 3 expressive motion, wavy seekbar and buffering indicators, swipe actions, and global haptics
 - Fixed `yt3.googleusercontent.com` and `i.ytimg.com` artwork scaling, cropping, and cache keys, plus manual thumbnail refetch
-- Stream fallback across YouTube clients and bundled `yt-dlp`
-- Home feed and charts fetched directly from YouTube
-- Word-by-word synced lyrics, tap-to-seek lines, and no scroll snap-back
-- RFC 4180 CSV playlist import
+- Stream fallback across YouTube clients, `:zemer-cipher`, and bundled `yt-dlp`
+- RFC 4180 CSV playlist import and verified in-app APK update checks
 - Off-main-thread palette extraction, no periodic service wakeups, and a themed launcher icon
 
 ---
@@ -99,7 +112,7 @@ Relative to [ViTune](https://github.com/bartoostveen/ViTune):
 <details>
 <summary>Toolchain, Gradle commands, and signing</summary>
 
-Needs JDK 25, Android SDK (API 37), NDK `29.0.14206865`, CMake `4.1.2`, and Python `3.14` (for bundled `yt-dlp` and QuickJS), or enter the Nix shell with `nix develop`.
+Needs JDK 25, Android SDK (API 37), NDK `29.0.14206865`, CMake `4.1.2`, and Python `3.15` (for bundled `yt-dlp` and QuickJS), or enter the Nix shell with `nix develop`.
 
 ```sh
 ./gradlew :app:assembleDebug          # arm64 + x64 APKs in app/build/outputs/apk/
@@ -127,6 +140,7 @@ Release builds read signing config from `keystore.properties` or `ANDROID_KEYSTO
 | `providers/lrclib`, `providers/kugou` | Lyrics sources |
 | `providers/sponsorblock`, `providers/piped` | SponsorBlock and Piped integration |
 | `providers/github` | In-app release update checks |
+| `zemer-cipher` | YouTube signature and `n`-parameter cipher |
 | `ktor-client-brotli` | Brotli decoding for Ktor |
 
 </details>
