@@ -5,7 +5,6 @@ import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection.
 import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection.Companion.Right
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.Spring
@@ -29,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -43,9 +43,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.media3.common.C
 import app.exmusic.core.ui.Dimensions
 import app.exmusic.core.ui.LocalAppearance
@@ -67,6 +69,7 @@ import app.exmusic.exilonium.utils.isInPip
 import app.exmusic.exilonium.utils.thumbnail
 import app.exmusic.exilonium.utils.windowState
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import kotlinx.coroutines.launch
 import java.net.UnknownHostException
 import java.nio.channels.UnresolvedAddressException
@@ -107,6 +110,7 @@ fun Thumbnail(
 
     AnimatedContent(
         targetState = window,
+        contentKey = { it?.mediaItem?.mediaId },
         transitionSpec = {
             val duration = 500
             val initial = initialState
@@ -159,7 +163,7 @@ fun Thumbnail(
             label = ""
         )
 
-        var aspectRatio by remember(currentWindow) { mutableFloatStateOf(1f) }
+        var aspectRatio by remember(currentWindow?.mediaItem?.mediaId) { mutableFloatStateOf(1f) }
 
         if (currentWindow != null) Box(
             modifier = Modifier
@@ -172,10 +176,21 @@ fun Thumbnail(
                 )
         ) {
             var height by remember { mutableIntStateOf(0) }
+            val context = LocalContext.current
+            val targetSizePx = (Dimensions.thumbnails.player.song - 64.dp).px
+            val artworkUri = currentWindow.mediaItem.mediaMetadata.artworkUri
+            val sizedUri = remember(artworkUri, targetSizePx) { artworkUri?.thumbnail(targetSizePx) }
+            var currentUri by remember(sizedUri) { mutableStateOf(sizedUri) }
+            // Decode at the expanded player size even when shrunk in the fullscreen lyrics header.
+            val imageRequest = remember(context, currentUri, targetSizePx) {
+                ImageRequest.Builder(context)
+                    .data(currentUri)
+                    .size(targetSizePx)
+                    .build()
+            }
 
             AsyncImage(
-                model = currentWindow.mediaItem.mediaMetadata.artworkUri
-                    ?.thumbnail((Dimensions.thumbnails.player.song - 64.dp).px),
+                model = imageRequest,
                 placeholder = painterResource(id = R.drawable.ic_launcher_foreground),
                 error = painterResource(id = R.drawable.ic_launcher_foreground),
                 contentDescription = null,
@@ -184,6 +199,15 @@ fun Thumbnail(
                     val image = state.result.image
                     if (image.width > 0 && image.height > 0) {
                         aspectRatio = image.width.toFloat() / image.height
+                    }
+                },
+                onError = {
+                    val url = currentUri?.toString()
+                    when {
+                        url != null && url.contains("maxresdefault.jpg") ->
+                            currentUri = url.replace("maxresdefault.jpg", "hqdefault.jpg").toUri()
+
+                        currentUri != artworkUri -> currentUri = artworkUri
                     }
                 },
                 modifier = Modifier
@@ -208,7 +232,6 @@ fun Thumbnail(
                     .let {
                         if (blurRadius == 0.dp) it else it.blur(radius = blurRadius)
                     }
-                    .animateContentSize()
                     .onGloballyPositioned { coords ->
                         coords.size.height.let { if (it > 0) height = it }
                     }
