@@ -41,7 +41,8 @@ data class BrowseResponse(
             val thumbnail: ThumbnailRenderer?,
             val foregroundThumbnail: ThumbnailRenderer?,
             val title: Runs?,
-            val subscriptionButton: SubscriptionButton?
+            val subscriptionButton: SubscriptionButton?,
+            val monthlyListenerCount: Runs? = null
         ) {
             @Serializable
             data class PlayButton(

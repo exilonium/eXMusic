@@ -1,10 +1,12 @@
 package app.exmusic.exilonium.ui.screens.artist
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -20,11 +23,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.exmusic.core.ui.Dimensions
 import app.exmusic.core.ui.LocalAppearance
+import app.exmusic.core.ui.surface
 import app.exmusic.core.ui.utils.isLandscape
+import app.exmusic.core.ui.utils.roundedShape
 import app.exmusic.exilonium.LocalPlayerAwareWindowInsets
 import app.exmusic.exilonium.LocalPlayerServiceBinder
 import app.exmusic.exilonium.R
@@ -102,16 +110,46 @@ fun ArtistOverview(
                             }
                         )
                     }
-                    youtubeArtistPage?.subscribersCountText?.let { subscribers ->
-                        BasicText(
-                            text = stringResource(R.string.format_subscribers, subscribers),
-                            style = typography.xxs.medium
-                        )
-                    }
                 }
             }
 
             if (!isLandscape) thumbnailContent()
+
+            val stats = listOfNotNull(
+                youtubeArtistPage?.subscribersCountText?.let {
+                    R.drawable.person to stringResource(R.string.format_subscribers, it)
+                },
+                youtubeArtistPage?.monthlyListenerCount?.let { R.drawable.trending_up to it }
+            )
+            if (stats.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(16.dp, 16.dp, 16.dp, 0.dp).padding(endPaddingValues)
+                ) {
+                    stats.forEach { (icon, label) ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .clip(16.dp.roundedShape)
+                                .background(
+                                    if (icon == R.drawable.trending_up) colorPalette.accent.copy(alpha = 0.14f)
+                                    else colorPalette.surface
+                                )
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(icon),
+                                contentDescription = null,
+                                colorFilter = ColorFilter.tint(colorPalette.text),
+                                modifier = Modifier.size(14.dp)
+                            )
+                            BasicText(text = label, style = typography.xxs.semiBold)
+                        }
+                    }
+                }
+            }
 
             youtubeArtistPage?.let { artist ->
                 artist.songs?.let { songs ->

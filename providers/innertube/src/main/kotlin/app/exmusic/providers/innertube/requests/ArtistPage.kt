@@ -131,6 +131,11 @@ suspend fun Innertube.artistPage(body: BrowseBody) = runCatchingCancellable {
             ?.subscriptionButton
             ?.subscribeButtonRenderer
             ?.subscriberCountText
+            ?.text,
+        monthlyListenerCount = response
+            .header
+            ?.musicImmersiveHeaderRenderer
+            ?.monthlyListenerCount
             ?.text
     )
 }

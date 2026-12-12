@@ -325,7 +325,8 @@ object Innertube {
         val albumsEndpoint: NavigationEndpoint.Endpoint.Browse?,
         val singles: List<AlbumItem>?,
         val singlesEndpoint: NavigationEndpoint.Endpoint.Browse?,
-        val subscribersCountText: String?
+        val subscribersCountText: String?,
+        val monthlyListenerCount: String? = null
     )
 
     data class PlaylistOrAlbumPage(
