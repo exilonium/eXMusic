@@ -31,6 +31,7 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.io.IOException
@@ -76,7 +77,8 @@ object Innertube {
     private val CONNECT_TIMEOUT = 15.seconds
     private val SOCKET_TIMEOUT = 30.seconds
 
-    private const val IDLE_CONNECTIONS = 10
+    private const val IDLE_CONNECTIONS = 16
+    private const val MAX_REQUESTS_PER_HOST = 16
     private val KEEP_ALIVE = 5.minutes
 
     /**
@@ -111,6 +113,7 @@ object Innertube {
 
                 // Resolving a song is several requests to the same two hosts in a row, and holding
                 // the sockets open across them saves a handshake each time
+                dispatcher(Dispatcher().apply { maxRequestsPerHost = MAX_REQUESTS_PER_HOST })
                 connectionPool(ConnectionPool(IDLE_CONNECTIONS, KEEP_ALIVE.inWholeMinutes, TimeUnit.MINUTES))
             }
         }
@@ -240,6 +243,7 @@ object Innertube {
         }
     }
 
+    @Serializable
     sealed class Item {
         abstract val thumbnail: Thumbnail?
         abstract val key: String
@@ -259,6 +263,7 @@ object Innertube {
         companion object
     }
 
+    @Serializable
     data class VideoItem(
         val info: Info<NavigationEndpoint.Endpoint.Watch>?,
         val authors: List<Info<NavigationEndpoint.Endpoint.Browse>>?,
@@ -372,21 +377,38 @@ object Innertube {
      * Each shelf holds whatever kinds of item YouTube chose to put there, so they are not split by
      * kind the way a search page is.
      */
+    @Serializable
     data class FeedPage(
         val sections: List<Shelf>,
-        val continuation: String?
+        val continuation: String?,
+        val chips: List<Chip> = emptyList()
     ) {
+        @Serializable
         data class Shelf(
             val title: String?,
             val strapline: String?,
             val items: List<Item>
         )
+
+        @Serializable
+        data class Chip(
+            val title: String,
+            val params: String?,
+            val isSelected: Boolean = false
+        )
     }
+
+    fun encodeFeedPage(page: FeedPage): String = json.encodeToString(page)
+
+    fun decodeFeedPage(raw: String): FeedPage? = runCatching {
+        json.decodeFromString<FeedPage>(raw)
+    }.getOrNull()
 
     data class Mood(
         val title: String,
         val items: List<Item>
     ) {
+        @Serializable
         data class Item(
             val title: String,
             val stripeColor: Long,

@@ -21,11 +21,13 @@ import io.ktor.client.request.setBody
  * local database — one song's related page — which cannot suggest anything the listener has not
  * already played. The home feed is YouTube's recommendation, so it reaches past that.
  */
-suspend fun Innertube.homePage() = runCatchingCancellable {
-    val response = client.post(BROWSE) {
-        setBody(BrowseBody(browseId = HOME_BROWSE_ID))
-        mask(FEED_MASK)
-    }.body<BrowseResponse>()
+suspend fun Innertube.homePage(params: String? = null) = runCatchingCancellable {
+    val response = withRetry {
+        client.post(BROWSE) {
+            setBody(BrowseBody(browseId = HOME_BROWSE_ID, params = params))
+            mask(FEED_MASK)
+        }.body<BrowseResponse>()
+    }
 
     response
         .contents
@@ -43,10 +45,12 @@ suspend fun Innertube.homePage() = runCatchingCancellable {
  * time, so without this only the first few are ever seen.
  */
 suspend fun Innertube.homePage(body: ContinuationBody) = runCatchingCancellable {
-    val response = client.post(BROWSE) {
-        setBody(body)
-        mask(FEED_CONTINUATION_MASK)
-    }.body<ContinuationResponse>()
+    val response = withRetry {
+        client.post(BROWSE) {
+            setBody(body)
+            mask(FEED_CONTINUATION_MASK)
+        }.body<ContinuationResponse>()
+    }
 
     response
         .continuationContents
@@ -59,10 +63,12 @@ suspend fun Innertube.homePage(body: ContinuationBody) = runCatchingCancellable 
  * at all.
  */
 suspend fun Innertube.chartsPage() = runCatchingCancellable {
-    val response = client.post(BROWSE) {
-        setBody(BrowseBody(browseId = CHARTS_BROWSE_ID))
-        mask(FEED_MASK)
-    }.body<BrowseResponse>()
+    val response = withRetry {
+        client.post(BROWSE) {
+            setBody(BrowseBody(browseId = CHARTS_BROWSE_ID))
+            mask(FEED_MASK)
+        }.body<BrowseResponse>()
+    }
 
     response
         .contents
@@ -84,25 +90,49 @@ private const val CHARTS_BROWSE_ID = "FEmusic_charts"
  */
 @Suppress("MaximumLineLength")
 private val SHELF_MASK =
-    "contents(musicCarouselShelfRenderer(header.musicCarouselShelfBasicHeaderRenderer(title,strapline),contents(musicTwoRowItemRenderer,musicResponsiveListItemRenderer)),musicShelfRenderer(title,contents.${Innertube.MUSIC_RESPONSIVE_LIST_ITEM_RENDERER_MASK}),gridRenderer(header,items.musicTwoRowItemRenderer))"
+    "contents(musicCarouselShelfRenderer(header.musicCarouselShelfBasicHeaderRenderer(title,strapline),contents(musicTwoRowItemRenderer,musicResponsiveListItemRenderer)),musicShelfRenderer(title,contents.${Innertube.MUSIC_RESPONSIVE_LIST_ITEM_RENDERER_MASK}),gridRenderer(header,items.musicTwoRowItemRenderer),continuationItemRenderer)"
 
 private val FEED_MASK =
     "contents.singleColumnBrowseResultsRenderer.tabs.tabRenderer.content" +
-        ".sectionListRenderer(continuations,$SHELF_MASK)"
+        ".sectionListRenderer(header.chipCloudRenderer,continuations,$SHELF_MASK)"
 
 private val FEED_CONTINUATION_MASK =
     "continuationContents.sectionListContinuation(continuations,$SHELF_MASK)"
 
-private fun SectionListRenderer.toFeedPage() = Innertube.FeedPage(
+internal fun SectionListRenderer.toFeedPage() = Innertube.FeedPage(
     sections = contents
         ?.mapNotNull { it.toShelf() }
         ?.filter { it.items.isNotEmpty() }
         .orEmpty(),
-    continuation = continuations
-        ?.firstOrNull()
-        ?.nextContinuationData
-        ?.continuation
+    continuation = contents
+        ?.firstNotNullOfOrNull { it.continuationItemRenderer?.extractToken() }
+        ?: continuations
+            ?.firstOrNull()
+            ?.nextContinuationData
+            ?.continuation,
+    chips = header
+        ?.chipCloudRenderer
+        ?.chips
+        ?.mapNotNull { chip ->
+            val renderer = chip.chipCloudChipRenderer ?: return@mapNotNull null
+            val title = renderer.text?.runs?.firstOrNull()?.text?.takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            Innertube.FeedPage.Chip(
+                title = title,
+                params = renderer.navigationEndpoint?.browseEndpoint?.params,
+                isSelected = renderer.isSelected
+            )
+        }
+        .orEmpty()
 )
+
+private fun SectionListRenderer.Content.ContinuationItemRenderer.extractToken(): String? {
+    val endpoint = continuationEndpoint ?: return null
+    return endpoint.continuationCommand?.token
+        ?: endpoint.commandExecutorCommand?.commands?.firstNotNullOfOrNull {
+            it.continuationCommand?.token
+        }
+}
 
 private fun SectionListRenderer.Content.toShelf() = when {
     musicCarouselShelfRenderer != null -> musicCarouselShelfRenderer.toShelf()
