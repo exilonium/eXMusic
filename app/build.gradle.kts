@@ -40,32 +40,26 @@ android {
         }
     }
 
-    // One APK per ABI, and deliberately no universal one. Chaquopy duplicates a whole Python
-    // runtime per ABI, so a universal build lands near 28 MB against IzzyOnDroid's 30 MB per-file
-    // limit while the per-ABI builds sit near 21 MB. Chaquopy insists on ndk.abiFilters, which AGP
-    // refuses to combine with splits.abi, so the flavors carry the filter instead.
-    //
-    // A universal APK would reach no device this pair doesn't already cover - an APK without a
-    // matching ABI is refused outright - so it only ever added a trap: it has to rank below the
-    // per-ABI builds for stores to prefer those, which means a device that installed an ABI build
-    // cannot install the universal one over it. Android reports that downgrade as a malformed
-    // package, so the file that looked like the safe choice was the one that failed.
-    //
-    // Each ABI gets its own decamillion range above baseVersionCode, per Google's ABI-split recipe,
-    // so anything ranking by version code keeps handing a device its own build. baseVersionCode is
-    // still the release anchor: it names the changelog file and matches the version tag.
     flavorDimensions += "abi"
 
     productFlavors {
-        abis.forEachIndexed { index, abi ->
+        abis.forEach { abi ->
             create(abiFlavorNames.getValue(abi)) {
                 dimension = "abi"
-                versionCode = baseVersionCode + (index + 1) * 10_000_000
 
                 ndk {
                     //noinspection ChromeOsAbiSupport
                     abiFilters += abi
                 }
+            }
+        }
+
+        create("universal") {
+            dimension = "abi"
+
+            ndk {
+                //noinspection ChromeOsAbiSupport
+                abiFilters.addAll(abis)
             }
         }
     }

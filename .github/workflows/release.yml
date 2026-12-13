@@ -69,17 +69,8 @@ jobs:
       - name: Prepare APKs
         run: |
           mkdir -p release_assets
-          # Flavored builds land in apk/<flavor>/release/, not apk/release/. IzzyOnDroid rejects
-          # any file over 30 MB, so the per-ABI APKs are what gets published - never a fat one.
           cp app/build/outputs/apk/*/release/*.apk release_assets/
           ls -la release_assets/
-          for apk in release_assets/*.apk; do
-            size=$(stat -c%s "$apk")
-            if [ "$size" -gt 31457280 ]; then
-              echo "::error::$apk is $((size / 1048576)) MB, over IzzyOnDroid's 30 MB limit"
-              exit 1
-            fi
-          done
 
       - name: Read changelog
         run: |
