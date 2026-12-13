@@ -6,10 +6,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
@@ -26,6 +26,9 @@ import app.exmusic.exilonium.ui.components.themed.LinearProgressIndicator
 import app.exmusic.exilonium.ui.components.themed.SecondaryTextButton
 import app.exmusic.exilonium.ui.screens.Route
 import coil3.imageLoader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(UnstableApi::class)
 @Route
@@ -33,6 +36,7 @@ import coil3.imageLoader
 fun CacheSettings() = with(DataPreferences) {
     val context = LocalContext.current
     val binder = LocalPlayerServiceBinder.current
+    val coroutineScope = rememberCoroutineScope()
     val imageCache = remember(context) { context.imageLoader.diskCache }
 
     SettingsCategoryScreen(title = stringResource(R.string.cache)) {
@@ -81,7 +85,7 @@ fun CacheSettings() = with(DataPreferences) {
             }
         }
         binder?.cache?.let { cache ->
-            val diskCacheSize by remember { derivedStateOf { cache.cacheSpace } }
+            var diskCacheSize by remember(cache) { mutableLongStateOf(cache.cacheSpace) }
             val formattedSize = remember(diskCacheSize) {
                 Formatter.formatShortFileSize(context, diskCacheSize)
             }
@@ -99,7 +103,21 @@ fun CacheSettings() = with(DataPreferences) {
                     R.string.format_cache_space_used_percentage,
                     formattedSize,
                     (sizePercentage * 100).toInt()
-                )
+                ),
+                trailingContent = {
+                    SecondaryTextButton(
+                        text = stringResource(R.string.clear),
+                        onClick = {
+                            coroutineScope.launch {
+                                withContext(Dispatchers.IO) {
+                                    cache.keys.toList().forEach { cache.removeResource(it) }
+                                }
+                                diskCacheSize = cache.cacheSpace
+                            }
+                        },
+                        modifier = Modifier.padding(end = 12.dp)
+                    )
+                }
             ) {
                 AnimatedVisibility(visible = exoPlayerDiskCacheMaxSize != ExoPlayerDiskCacheSize.Unlimited) {
                     LinearProgressIndicator(
