@@ -682,6 +682,19 @@ interface DatabaseAccessor {
         period: Long
     ): Flow<List<Song>>
 
+    @Query(
+        """
+        SELECT Artist.* FROM Artist
+        JOIN SongArtistMap ON Artist.id = SongArtistMap.artistId
+        JOIN Event ON SongArtistMap.songId = Event.songId
+        WHERE Artist.id NOT LIKE '$LOCAL_KEY_PREFIX%' AND Artist.name IS NOT NULL
+        GROUP BY Artist.id
+        ORDER BY SUM(Event.playTime) DESC
+        LIMIT :limit
+        """
+    )
+    fun topArtists(limit: Int = 6): Flow<List<Artist>>
+
     @Transaction
     @Query("SELECT * FROM Event ORDER BY timestamp DESC")
     fun events(): Flow<List<EventWithSong>>
@@ -760,7 +773,7 @@ interface DatabaseAccessor {
         ) forgotten
         JOIN Song ON Song.id = forgotten.songId
         WHERE forgotten.oldPlayTime > 0 AND
-            forgotten.recentPlayTime * 5 < forgotten.oldPlayTime AND
+            forgotten.recentPlayTime = 0 AND
             Song.id NOT LIKE '$LOCAL_KEY_PREFIX%' AND
             Song.blacklisted = 0
         ORDER BY forgotten.oldPlayTime DESC

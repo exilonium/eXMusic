@@ -35,6 +35,10 @@
     <string name="local">Local</string>
     <string name="quick_picks">Quick picks</string>
     <string name="speed_dial">Speed dial</string>
+    <string name="keep_listening">Keep listening</string>
+    <string name="forgotten_favorites">Forgotten favorites</string>
+    <string name="because_you_like">Because you like</string>
+    <string name="explore_youtube">Explore</string>
     <string name="mood">Mood</string>
     <string name="online">Online</string>
     <string name="videos">Videos</string>
