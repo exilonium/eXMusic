@@ -1,5 +1,6 @@
 package app.exmusic.exilonium.ui.screens.builtinplaylist
 
+import android.text.format.DateUtils
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -62,6 +64,7 @@ import app.exmusic.exilonium.utils.forcePlayAtIndex
 import app.exmusic.exilonium.utils.forcePlayFromBeginning
 import app.exmusic.exilonium.utils.hapticCombinedClickable
 import app.exmusic.exilonium.utils.playingSong
+import app.exmusic.exilonium.utils.semiBold
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.cancellable
@@ -77,7 +80,7 @@ fun BuiltInPlaylistSongs(
     builtInPlaylist: BuiltInPlaylist,
     modifier: Modifier = Modifier
 ) = with(DataPreferences) {
-    val (colorPalette) = LocalAppearance.current
+    val (colorPalette, typography) = LocalAppearance.current
     val binder = LocalPlayerServiceBinder.current
     val menuState = LocalMenuState.current
     val scope = rememberCoroutineScope()
@@ -86,6 +89,7 @@ fun BuiltInPlaylistSongs(
     val undoText = stringResource(R.string.undo)
 
     var songs by persistList<Song>("${builtInPlaylist.name}/songs")
+    var historySections by remember { mutableStateOf<Map<String, List<Song>>>(emptyMap()) }
 
     var sortBy by rememberSaveable(stateSaver = enumSaver()) { mutableStateOf(SongSortBy.DateAdded) }
     var sortOrder by rememberSaveable(stateSaver = enumSaver()) { mutableStateOf(SortOrder.Descending) }
@@ -124,7 +128,19 @@ fun BuiltInPlaylistSongs(
                     .cancellable()
             }
 
-            BuiltInPlaylist.History -> Database.history()
+            BuiltInPlaylist.History -> Database.events().map { events ->
+                val now = System.currentTimeMillis()
+                historySections = events
+                    .groupBy {
+                        DateUtils.getRelativeTimeSpanString(
+                            it.event.timestamp,
+                            now,
+                            DateUtils.DAY_IN_MILLIS
+                        ).toString()
+                    }
+                    .mapValues { (_, bucket) -> bucket.map { it.song }.distinctBy { it.id } }
+                events.map { it.song }.distinctBy { it.id }
+            }
         }.collect { songs = it.toImmutableList() }
     }
 
@@ -224,57 +240,70 @@ fun BuiltInPlaylistSongs(
                 }
             }
 
-            itemsIndexed(
-                items = songs,
-                key = { _, song -> song.id },
-                contentType = { _, song -> song }
-            ) { index, song ->
-                SongItem(
-                    modifier = Modifier
-                        .animateItem()
-                        .hapticCombinedClickable(
-                            onLongClick = {
-                                menuState.display {
-                                    when (builtInPlaylist) {
-                                        BuiltInPlaylist.Offline -> InHistoryMediaItemMenu(
-                                            song = song,
-                                            onDismiss = menuState::hide,
-                                            onRemoveFromCache = if (!song.isLocal) {
-                                                { binder?.cache?.removeResource(song.id) }
-                                            } else null
-                                        )
-
-                                        BuiltInPlaylist.History -> NonQueuedMediaItemMenu(
-                                            mediaItem = song.asMediaItem,
-                                            onDismiss = menuState::hide,
-                                            onRemoveFromHistory = { removeFromHistory(song) }
-                                        )
-
-                                        BuiltInPlaylist.Favorites,
-                                        BuiltInPlaylist.Top -> NonQueuedMediaItemMenu(
-                                            mediaItem = song.asMediaItem,
-                                            onDismiss = menuState::hide
-                                        )
-                                    }
-                                }
-                            },
-                            onClick = {
-                                binder?.stopRadio()
-                                binder?.player?.forcePlayAtIndex(
-                                    items = songs.map(Song::asMediaItem),
-                                    index = index
-                                )
-                            }
+            val sections = if (builtInPlaylist == BuiltInPlaylist.History) historySections else mapOf("" to songs)
+            sections.forEach { (sectionTitle, sectionSongs) ->
+                if (sectionTitle.isNotEmpty()) {
+                    item(key = "header_$sectionTitle", contentType = "section_header") {
+                        BasicText(
+                            text = sectionTitle,
+                            style = typography.m.semiBold,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                         )
-                        .animateItem(),
-                    song = song,
-                    index = if (builtInPlaylist == BuiltInPlaylist.Top) index else null,
-                    thumbnailSize = Dimensions.thumbnails.song,
-                    isPlaying = playing && currentMediaId == song.id,
-                    onSwipeLeftSecondary = if (builtInPlaylist == BuiltInPlaylist.History) {
-                        { removeFromHistory(song) }
-                    } else null
-                )
+                    }
+                }
+
+                itemsIndexed(
+                    items = sectionSongs,
+                    key = { _, song -> "${sectionTitle}_${song.id}" },
+                    contentType = { _, song -> song }
+                ) { index, song ->
+                    SongItem(
+                        modifier = Modifier
+                            .animateItem()
+                            .hapticCombinedClickable(
+                                onLongClick = {
+                                    menuState.display {
+                                        when (builtInPlaylist) {
+                                            BuiltInPlaylist.Offline -> InHistoryMediaItemMenu(
+                                                song = song,
+                                                onDismiss = menuState::hide,
+                                                onRemoveFromCache = if (!song.isLocal) {
+                                                    { binder?.cache?.removeResource(song.id) }
+                                                } else null
+                                            )
+
+                                            BuiltInPlaylist.History -> NonQueuedMediaItemMenu(
+                                                mediaItem = song.asMediaItem,
+                                                onDismiss = menuState::hide,
+                                                onRemoveFromHistory = { removeFromHistory(song) }
+                                            )
+
+                                            BuiltInPlaylist.Favorites,
+                                            BuiltInPlaylist.Top -> NonQueuedMediaItemMenu(
+                                                mediaItem = song.asMediaItem,
+                                                onDismiss = menuState::hide
+                                            )
+                                        }
+                                    }
+                                },
+                                onClick = {
+                                    binder?.stopRadio()
+                                    binder?.player?.forcePlayAtIndex(
+                                        items = sectionSongs.map(Song::asMediaItem),
+                                        index = index
+                                    )
+                                }
+                            )
+                            .animateItem(),
+                        song = song,
+                        index = if (builtInPlaylist == BuiltInPlaylist.Top) index else null,
+                        thumbnailSize = Dimensions.thumbnails.song,
+                        isPlaying = playing && currentMediaId == song.id,
+                        onSwipeLeftSecondary = if (builtInPlaylist == BuiltInPlaylist.History) {
+                            { removeFromHistory(song) }
+                        } else null
+                    )
+                }
             }
         }
 
