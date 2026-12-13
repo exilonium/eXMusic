@@ -23,7 +23,7 @@ val topLevelLibs = libs
 
 allprojects {
     group = "app.exmusic"
-    version = "1.7.0"
+    version = "1.7.1"
 
     apply(plugin = "dev.detekt")
 

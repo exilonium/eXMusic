@@ -1,0 +1,6 @@
+* NOTE:If the update won't install, back up your data in Settings, uninstall the app, and install this version fresh
+* Added a universal APK so you don't have to guess between arm64 and x64
+* Added a button to clear the song cache in Settings
+* Show monthly listeners next to subscribers on artist pages
+* Fixed thumbnail loading in the player and fix low image quality bug
+* Removed the dice roll animation in Speed Dial
