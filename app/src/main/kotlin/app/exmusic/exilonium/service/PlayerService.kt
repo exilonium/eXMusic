@@ -1561,7 +1561,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 else -> LeastRecentlyUsedCacheEvictor(size.bytes)
             }
 
-            val directory = cacheDir.resolve(directoryName).apply {
+            val directory = noBackupFilesDir.resolve(directoryName).apply {
                 if (!exists()) mkdir()
             }
 
