@@ -169,7 +169,8 @@ fun HomeSongs(
 
                     AnimatedContent(
                         targetState = searching,
-                        label = ""
+                        label = "",
+                        modifier = Modifier.weight(1f)
                     ) { state ->
                         if (state) {
                             val focusRequester = remember { FocusRequester() }
@@ -226,8 +227,6 @@ fun HomeSongs(
                         }
                     }
 
-                    Spacer(modifier = Modifier.weight(1f))
-
                     HeaderSongSortBy(sortBy, setSortBy, sortOrder, setSortOrder)
                 }
             }
@@ -247,6 +246,7 @@ fun HomeSongs(
 
                 SongItem(
                     modifier = Modifier
+                        .padding(horizontal = 8.dp)
                         .hapticCombinedClickable(
                             onLongClick = {
                                 focusManager.clearFocus()
