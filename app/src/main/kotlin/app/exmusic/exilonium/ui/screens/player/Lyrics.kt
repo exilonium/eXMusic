@@ -1,6 +1,5 @@
 package app.exmusic.exilonium.ui.screens.player
 
-import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -31,7 +30,6 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -107,6 +105,9 @@ import app.exmusic.exilonium.service.LOCAL_KEY_PREFIX
 import app.exmusic.exilonium.transaction
 import app.exmusic.exilonium.ui.components.LocalMenuState
 import app.exmusic.exilonium.ui.components.themed.Menu
+import app.exmusic.exilonium.ui.components.themed.MenuActionCard
+import app.exmusic.exilonium.ui.components.themed.MenuGroupedItem
+import app.exmusic.exilonium.ui.components.themed.MenuGroupedList
 import app.exmusic.exilonium.ui.components.themed.TextFieldDialog
 import app.exmusic.exilonium.ui.components.themed.TextPlaceholder
 import app.exmusic.exilonium.ui.modifiers.verticalFadingEdge
@@ -125,7 +126,6 @@ import app.exmusic.exilonium.utils.performTickHaptic
 import app.exmusic.exilonium.utils.performToggleHaptic
 import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.secondary
-import app.exmusic.exilonium.utils.semiBold
 import com.valentinilk.shimmer.shimmer
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
@@ -1326,7 +1326,6 @@ private fun BoxScope.LyricsOverlayControls(
 
                             val runMenuAction: (() -> Unit) -> () -> Unit = { action ->
                                 {
-                                    controlsHaptic.performTickHaptic()
                                     menuState.hide()
                                     action()
                                 }
@@ -1339,14 +1338,14 @@ private fun BoxScope.LyricsOverlayControls(
                                     .height(IntrinsicSize.Min)
                                     .padding(horizontal = 20.dp)
                             ) {
-                                LyricsActionCard(
+                                MenuActionCard(
                                     icon = R.drawable.musical_notes,
                                     title = stringResource(R.string.lyrics_provider),
                                     subtitle = currentSource?.label,
                                     onClick = runMenuAction(onSwitchProvider),
                                     modifier = Modifier.weight(1f)
                                 )
-                                LyricsActionCard(
+                                MenuActionCard(
                                     icon = R.drawable.download,
                                     title = stringResource(R.string.pick_lyrics),
                                     onClick = runMenuAction(onPick),
@@ -1356,29 +1355,29 @@ private fun BoxScope.LyricsOverlayControls(
 
                             Spacer(modifier = Modifier.height(12.dp))
 
-                            data class MenuRowItem(
-                                val icon: Int,
-                                val text: String,
-                                val trailingText: String? = null,
-                                val enabled: Boolean = true,
-                                val onClick: () -> Unit
-                            )
-
                             val menuRows = buildList {
                                 if (shouldShowSynchronizedLyrics) {
                                     add(
-                                        MenuRowItem(
+                                        MenuGroupedItem(
                                             icon = R.drawable.play_skip_forward,
                                             text = stringResource(R.string.set_lyrics_start_offset),
-                                            trailingText = lyrics?.startTime
+                                            trailingContent = lyrics?.startTime
                                                 ?.takeIf { it != 0L }
-                                                ?.let { formatOffsetLabel(-it) },
+                                                ?.let { offset ->
+                                                    {
+                                                        BasicText(
+                                                            text = formatOffsetLabel(-offset),
+                                                            style = typography.xxs.medium.secondary,
+                                                            maxLines = 1
+                                                        )
+                                                    }
+                                                },
                                             onClick = runMenuAction(onAdjustOffset)
                                         )
                                     )
                                 }
                                 add(
-                                    MenuRowItem(
+                                    MenuGroupedItem(
                                         icon = R.drawable.sync,
                                         text = stringResource(R.string.refetch_lyrics),
                                         enabled = lyrics != null,
@@ -1404,14 +1403,14 @@ private fun BoxScope.LyricsOverlayControls(
                                     )
                                 )
                                 add(
-                                    MenuRowItem(
+                                    MenuGroupedItem(
                                         icon = R.drawable.settings,
                                         text = stringResource(R.string.lyrics_sources),
                                         onClick = runMenuAction(onConfigureSources)
                                     )
                                 )
                                 add(
-                                    MenuRowItem(
+                                    MenuGroupedItem(
                                         icon = R.drawable.pencil,
                                         text = stringResource(R.string.edit_lyrics),
                                         onClick = runMenuAction(onEdit)
@@ -1419,34 +1418,10 @@ private fun BoxScope.LyricsOverlayControls(
                                 )
                             }
 
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp, vertical = 4.dp)
-                            ) {
-                                menuRows.forEachIndexed { index, row ->
-                                    val isFirst = index == 0
-                                    val isLast = index == menuRows.lastIndex
-                                    val outerCorner = 16.dp
-                                    val innerCorner = 4.dp
-                                    val rowShape = RoundedCornerShape(
-                                        topStart = if (isFirst) outerCorner else innerCorner,
-                                        topEnd = if (isFirst) outerCorner else innerCorner,
-                                        bottomStart = if (isLast) outerCorner else innerCorner,
-                                        bottomEnd = if (isLast) outerCorner else innerCorner
-                                    )
-
-                                    LyricsMenuRow(
-                                        icon = row.icon,
-                                        text = row.text,
-                                        trailingText = row.trailingText,
-                                        enabled = row.enabled,
-                                        shape = rowShape,
-                                        onClick = row.onClick
-                                    )
-                                }
-                            }
+                            MenuGroupedList(
+                                items = menuRows.toImmutableList(),
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            )
                         }
                     }
                 }
@@ -1458,100 +1433,5 @@ private fun BoxScope.LyricsOverlayControls(
             colorFilter = ColorFilter.tint(colorPalette.onOverlay),
             modifier = Modifier.size(20.dp)
         )
-    }
-}
-
-@Composable
-private fun LyricsActionCard(
-    @DrawableRes icon: Int,
-    title: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    subtitle: String? = null
-) {
-    val (colorPalette, typography, _, thumbnailShape) = LocalAppearance.current
-
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier = modifier
-            .fillMaxHeight()
-            .clip(thumbnailShape)
-            .background(colorPalette.surface, thumbnailShape)
-            .clickable(onClick = onClick)
-            .padding(14.dp)
-    ) {
-        Image(
-            painter = painterResource(icon),
-            contentDescription = null,
-            colorFilter = ColorFilter.tint(colorPalette.text),
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            BasicText(
-                text = title,
-                style = typography.xs.semiBold.center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (!subtitle.isNullOrBlank()) {
-                BasicText(
-                    text = subtitle,
-                    style = typography.xxs.medium.secondary.center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun LyricsMenuRow(
-    @DrawableRes icon: Int,
-    text: String,
-    shape: androidx.compose.ui.graphics.Shape,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    trailingText: String? = null,
-    enabled: Boolean = true
-) {
-    val (colorPalette, typography) = LocalAppearance.current
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colorPalette.surface, shape)
-            .alpha(if (enabled) 1f else 0.4f)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 13.dp)
-    ) {
-        Image(
-            painter = painterResource(icon),
-            contentDescription = null,
-            colorFilter = ColorFilter.tint(colorPalette.text),
-            modifier = Modifier.size(16.dp)
-        )
-        BasicText(
-            text = text,
-            style = typography.xs.medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        if (!trailingText.isNullOrBlank()) {
-            BasicText(
-                text = trailingText,
-                style = typography.xxs.medium.secondary,
-                maxLines = 1
-            )
-        }
     }
 }

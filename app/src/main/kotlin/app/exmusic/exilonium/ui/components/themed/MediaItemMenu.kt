@@ -19,8 +19,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
@@ -86,6 +89,7 @@ import app.exmusic.exilonium.utils.medium
 import app.exmusic.exilonium.utils.semiBold
 import app.exmusic.exilonium.utils.toast
 import app.exmusic.providers.innertube.models.NavigationEndpoint
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -401,21 +405,24 @@ fun MediaItemMenu(
                 }
 
                 onAddToPlaylist?.let { onAddToPlaylist ->
-                    playlistPreviews.forEach { playlistPreview ->
-                        MenuEntry(
-                            icon = R.drawable.playlist,
-                            text = playlistPreview.playlist.name,
-                            secondaryText = pluralStringResource(
-                                id = R.plurals.song_count_plural,
-                                count = playlistPreview.songCount,
-                                playlistPreview.songCount
-                            ),
-                            onClick = {
-                                onDismiss()
-                                onAddToPlaylist(playlistPreview.playlist, playlistPreview.songCount)
-                            }
-                        )
-                    }
+                    MenuGroupedList(
+                        items = playlistPreviews.map { playlistPreview ->
+                            MenuGroupedItem(
+                                icon = R.drawable.playlist,
+                                text = playlistPreview.playlist.name,
+                                secondaryText = pluralStringResource(
+                                    id = R.plurals.song_count_plural,
+                                    count = playlistPreview.songCount,
+                                    playlistPreview.songCount
+                                ),
+                                onClick = {
+                                    onDismiss()
+                                    onAddToPlaylist(playlistPreview.playlist, playlistPreview.songCount)
+                                }
+                            )
+                        }.toImmutableList(),
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
                 }
             }
         } else Menu(
@@ -470,111 +477,24 @@ fun MediaItemMenu(
                 }
             }
 
-            HorizontalDivider(
-                modifier = Modifier
-                    .alpha(0.5f)
-                    .padding(vertical = 8.dp)
-            )
+            Spacer(modifier = Modifier.height(10.dp))
 
-            onPlayNext?.let {
-                MenuEntry(
-                    icon = R.drawable.play_skip_forward,
-                    text = stringResource(R.string.play_next),
-                    onClick = {
-                        onDismiss()
-                        onPlayNext()
-                    }
-                )
+            var isShowingSleepTimerDialog by remember { mutableStateOf(false) }
+            var sleepTimerMillisLeft by remember { mutableLongStateOf(0L) }
+            val stopAfterSong: () -> Unit = {
+                runCatching {
+                    binder?.startSleepTimer(
+                        binder.player.duration - binder.player.contentPosition
+                    )
+                }.let { }
+                isShowingSleepTimerDialog = false
             }
 
-            onEnqueue?.let {
-                MenuEntry(
-                    icon = R.drawable.enqueue,
-                    text = stringResource(R.string.enqueue),
-                    onClick = {
-                        onDismiss()
-                        onEnqueue()
-                    }
-                )
-            }
-
-            if (!isLocal) onStartRadio?.let {
-                MenuEntry(
-                    icon = R.drawable.radio,
-                    text = stringResource(R.string.start_radio),
-                    onClick = {
-                        onDismiss()
-                        onStartRadio()
-                    }
-                )
-            }
-
-            onAddToPlaylist?.let {
-                MenuEntry(
-                    icon = R.drawable.playlist,
-                    text = stringResource(R.string.add_to_playlist),
-                    onClick = { isViewingPlaylists = true },
-                    trailingContent = {
-                        Image(
-                            painter = painterResource(R.drawable.chevron_forward),
-                            contentDescription = null,
-                            colorFilter = ColorFilter.tint(colorPalette.textSecondary),
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                )
-            }
-
-            onGoToEqualizer?.let {
-                MenuEntry(
-                    icon = R.drawable.equalizer,
-                    text = stringResource(R.string.equalizer),
-                    onClick = {
-                        onDismiss()
-                        onGoToEqualizer()
-                    }
-                )
-            }
-
-            onShowSpeedDialog?.let {
-                MenuEntry(
-                    icon = R.drawable.speed,
-                    text = stringResource(R.string.playback_settings),
-                    onClick = {
-                        onDismiss()
-                        onShowSpeedDialog()
-                    }
-                )
-            }
-
-            onShowNormalizationDialog?.let {
-                MenuEntry(
-                    icon = R.drawable.volume_up,
-                    text = stringResource(R.string.volume_boost),
-                    onClick = {
-                        onDismiss()
-                        onShowNormalizationDialog()
-                    }
-                )
-            }
-
-            onShowSleepTimer?.let {
-                var isShowingSleepTimerDialog by remember { mutableStateOf(false) }
-                var sleepTimerMillisLeft by remember { mutableLongStateOf(0L) }
-
+            if (onShowSleepTimer != null) {
                 LaunchedEffect(binder, binder?.sleepTimerMillisLeft) {
                     binder?.sleepTimerMillisLeft?.collectLatest {
                         sleepTimerMillisLeft = it ?: 0L
                     } ?: run { sleepTimerMillisLeft = 0L }
-                }
-
-                val stopAfterSong = {
-                    runCatching {
-                        binder?.startSleepTimer(
-                            binder.player.duration - binder.player.contentPosition
-                        )
-                    }.let { }
-                    isShowingSleepTimerDialog = false
                 }
 
                 if (isShowingSleepTimerDialog) {
@@ -678,183 +598,330 @@ fun MediaItemMenu(
                         onConfirm = { binder?.cancelSleepTimer() }
                     )
                 }
-
-                MenuEntry(
-                    icon = R.drawable.alarm,
-                    text = stringResource(R.string.sleep_timer),
-                    onClick = { isShowingSleepTimerDialog = true },
-                    onLongClick = stopAfterSong,
-                    trailingContent = {
-                        AnimatedVisibility(
-                            visible = sleepTimerMillisLeft != 0L,
-                            label = "",
-                            enter = fadeIn() + expandIn(),
-                            exit = fadeOut() + shrinkOut()
-                        ) {
-                            BasicText(
-                                text = stringResource(
-                                    R.string.format_time_left,
-                                    formatAsDuration(sleepTimerMillisLeft)
-                                ),
-                                style = typography.xxs.medium,
-                                modifier = Modifier
-                                    .background(
-                                        color = colorPalette.background0,
-                                        shape = 16.dp.roundedShape
-                                    )
-                                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                                    .animateContentSize()
-                            )
-                        }
-                    }
-                )
             }
 
-            if (!isLocal) onGoToAlbum?.let {
-                albumInfo?.let { (id) ->
-                    MenuEntry(
-                        icon = R.drawable.disc,
-                        text = stringResource(R.string.go_to_album),
-                        onClick = {
-                            onDismiss()
-                            onGoToAlbum(id)
-                        }
+            val queueActions = buildList {
+                onPlayNext?.let {
+                    add(
+                        MenuGroupedItem(
+                            icon = R.drawable.play_skip_forward,
+                            text = stringResource(R.string.play_next),
+                            onClick = {
+                                onDismiss()
+                                onPlayNext()
+                            }
+                        )
+                    )
+                }
+                onEnqueue?.let {
+                    add(
+                        MenuGroupedItem(
+                            icon = R.drawable.enqueue,
+                            text = stringResource(R.string.enqueue),
+                            onClick = {
+                                onDismiss()
+                                onEnqueue()
+                            }
+                        )
+                    )
+                }
+                if (!isLocal) onStartRadio?.let {
+                    add(
+                        MenuGroupedItem(
+                            icon = R.drawable.radio,
+                            text = stringResource(R.string.start_radio),
+                            onClick = {
+                                onDismiss()
+                                onStartRadio()
+                            }
+                        )
+                    )
+                }
+                onAddToPlaylist?.let {
+                    add(
+                        MenuGroupedItem(
+                            icon = R.drawable.playlist,
+                            text = stringResource(R.string.add_to_playlist),
+                            onClick = { isViewingPlaylists = true },
+                            trailingContent = {
+                                Image(
+                                    painter = painterResource(R.drawable.chevron_forward),
+                                    contentDescription = null,
+                                    colorFilter = ColorFilter.tint(colorPalette.textSecondary),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        )
                     )
                 }
             }
 
-            if (!isLocal) onGoToArtist?.let {
-                artistsInfo?.forEach { (id, name) ->
-                    name?.let {
-                        MenuEntry(
-                            icon = R.drawable.person,
-                            text = stringResource(R.string.format_go_to_artist, name),
+            val heroActions = if (queueActions.size >= 2) queueActions.take(2) else emptyList()
+            val remainingQueueActions = if (heroActions.isNotEmpty()) queueActions.drop(2) else queueActions
+
+            if (heroActions.isNotEmpty()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
+                        .padding(horizontal = 20.dp)
+                ) {
+                    heroActions.forEach { action ->
+                        MenuActionCard(
+                            icon = action.icon,
+                            title = action.text,
+                            onClick = action.onClick,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+
+            val playbackGroup = buildList {
+                addAll(remainingQueueActions)
+                onGoToEqualizer?.let {
+                    add(
+                        MenuGroupedItem(
+                            icon = R.drawable.equalizer,
+                            text = stringResource(R.string.equalizer),
                             onClick = {
                                 onDismiss()
-                                onGoToArtist(id)
+                                onGoToEqualizer()
                             }
                         )
-                    }
+                    )
+                }
+                onShowSpeedDialog?.let {
+                    add(
+                        MenuGroupedItem(
+                            icon = R.drawable.speed,
+                            text = stringResource(R.string.playback_settings),
+                            onClick = {
+                                onDismiss()
+                                onShowSpeedDialog()
+                            }
+                        )
+                    )
+                }
+                onShowNormalizationDialog?.let {
+                    add(
+                        MenuGroupedItem(
+                            icon = R.drawable.volume_up,
+                            text = stringResource(R.string.volume_boost),
+                            onClick = {
+                                onDismiss()
+                                onShowNormalizationDialog()
+                            }
+                        )
+                    )
+                }
+                onShowSleepTimer?.let {
+                    add(
+                        MenuGroupedItem(
+                            icon = R.drawable.alarm,
+                            text = stringResource(R.string.sleep_timer),
+                            onClick = { isShowingSleepTimerDialog = true },
+                            onLongClick = stopAfterSong,
+                            trailingContent = {
+                                AnimatedVisibility(
+                                    visible = sleepTimerMillisLeft != 0L,
+                                    label = "",
+                                    enter = fadeIn() + expandIn(),
+                                    exit = fadeOut() + shrinkOut()
+                                ) {
+                                    BasicText(
+                                        text = stringResource(
+                                            R.string.format_time_left,
+                                            formatAsDuration(sleepTimerMillisLeft)
+                                        ),
+                                        style = typography.xxs.medium,
+                                        modifier = Modifier
+                                            .background(
+                                                color = colorPalette.background0,
+                                                shape = 16.dp.roundedShape
+                                            )
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                            .animateContentSize()
+                                    )
+                                }
+                            }
+                        )
+                    )
                 }
             }
-
-            if (!isLocal) MenuEntry(
-                icon = R.drawable.play,
-                text = stringResource(R.string.watch_on_youtube),
-                onClick = {
-                    onDismiss()
-                    binder?.player?.pause()
-                    uriHandler.openUri("https://youtube.com/watch?v=${mediaItem.mediaId}")
-                }
-            )
 
             val errorMsg = stringResource(R.string.youtube_music_not_installed)
-            if (!isLocal) MenuEntry(
-                icon = R.drawable.musical_notes,
-                text = stringResource(R.string.open_in_youtube_music),
-                onClick = {
-                    onDismiss()
-                    binder?.player?.pause()
-                    if (!launchYouTubeMusic(context, "watch?v=${mediaItem.mediaId}")) {
-                        context.toast(errorMsg)
+            val navigationGroup = if (isLocal) emptyList() else buildList {
+                onGoToAlbum?.let {
+                    albumInfo?.let { (id) ->
+                        add(
+                            MenuGroupedItem(
+                                icon = R.drawable.disc,
+                                text = stringResource(R.string.go_to_album),
+                                onClick = {
+                                    onDismiss()
+                                    onGoToAlbum(id)
+                                }
+                            )
+                        )
                     }
                 }
-            )
-
-            if (!isLocal && !isCached(mediaItem.mediaId)) MenuEntry(
-                icon = R.drawable.download,
-                text = stringResource(R.string.pre_cache),
-                onClick = {
-                    onDismiss()
-                    runCatching {
-                        PrecacheService.scheduleCache(
-                            context = context.applicationContext,
-                            mediaItem = mediaItem
-                        )
-                    }.exceptionOrNull()?.printStackTrace()
-                }
-            )
-
-            if (!mediaItem.isLocal) AnimatedContent(
-                targetState = isBlacklisted,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = ""
-            ) { blacklisted ->
-                MenuEntry(
-                    icon = R.drawable.remove_circle_outline,
-                    text = if (blacklisted) stringResource(R.string.remove_from_blacklist)
-                    else stringResource(R.string.add_to_blacklist),
-                    onClick = {
-                        transaction {
-                            Database.insert(mediaItem)
-                            Database.toggleBlacklist(mediaItem.mediaId)
+                onGoToArtist?.let {
+                    artistsInfo?.forEach { (id, name) ->
+                        name?.let {
+                            add(
+                                MenuGroupedItem(
+                                    icon = R.drawable.person,
+                                    text = stringResource(R.string.format_go_to_artist, name),
+                                    onClick = {
+                                        onDismiss()
+                                        onGoToArtist(id)
+                                    }
+                                )
+                            )
                         }
                     }
+                }
+                add(
+                    MenuGroupedItem(
+                        icon = R.drawable.play,
+                        text = stringResource(R.string.watch_on_youtube),
+                        onClick = {
+                            onDismiss()
+                            binder?.player?.pause()
+                            uriHandler.openUri("https://youtube.com/watch?v=${mediaItem.mediaId}")
+                        }
+                    )
+                )
+                add(
+                    MenuGroupedItem(
+                        icon = R.drawable.musical_notes,
+                        text = stringResource(R.string.open_in_youtube_music),
+                        onClick = {
+                            onDismiss()
+                            binder?.player?.pause()
+                            if (!launchYouTubeMusic(context, "watch?v=${mediaItem.mediaId}")) {
+                                context.toast(errorMsg)
+                            }
+                        }
+                    )
                 )
             }
 
-            onRemoveFromQueue?.let {
-                MenuEntry(
-                    icon = R.drawable.trash,
-                    text = stringResource(R.string.remove_from_queue),
-                    onClick = {
-                        onDismiss()
-                        onRemoveFromQueue()
-                    }
-                )
+            val libraryGroup = buildList {
+                if (!isLocal && !isCached(mediaItem.mediaId)) {
+                    add(
+                        MenuGroupedItem(
+                            icon = R.drawable.download,
+                            text = stringResource(R.string.pre_cache),
+                            onClick = {
+                                onDismiss()
+                                runCatching {
+                                    PrecacheService.scheduleCache(
+                                        context = context.applicationContext,
+                                        mediaItem = mediaItem
+                                    )
+                                }.exceptionOrNull()?.printStackTrace()
+                            }
+                        )
+                    )
+                }
+                if (!mediaItem.isLocal) {
+                    add(
+                        MenuGroupedItem(
+                            icon = R.drawable.remove_circle_outline,
+                            text = if (isBlacklisted) stringResource(R.string.remove_from_blacklist)
+                            else stringResource(R.string.add_to_blacklist),
+                            onClick = {
+                                transaction {
+                                    Database.insert(mediaItem)
+                                    Database.toggleBlacklist(mediaItem.mediaId)
+                                }
+                            }
+                        )
+                    )
+                }
+                onRemoveFromQueue?.let {
+                    add(
+                        MenuGroupedItem(
+                            icon = R.drawable.trash,
+                            text = stringResource(R.string.remove_from_queue),
+                            onClick = {
+                                onDismiss()
+                                onRemoveFromQueue()
+                            }
+                        )
+                    )
+                }
+                onRemoveFromPlaylist?.let {
+                    add(
+                        MenuGroupedItem(
+                            icon = R.drawable.trash,
+                            text = stringResource(R.string.remove_from_playlist),
+                            onClick = {
+                                onDismiss()
+                                onRemoveFromPlaylist()
+                            }
+                        )
+                    )
+                }
+                onHideFromDatabase?.let {
+                    add(
+                        MenuGroupedItem(
+                            icon = R.drawable.trash,
+                            text = stringResource(R.string.hide),
+                            onClick = onHideFromDatabase
+                        )
+                    )
+                }
+                if (!isLocal) onRemoveFromQuickPicks?.let {
+                    add(
+                        MenuGroupedItem(
+                            icon = R.drawable.trash,
+                            text = stringResource(R.string.hide_from_quick_picks),
+                            onClick = {
+                                onDismiss()
+                                onRemoveFromQuickPicks()
+                            }
+                        )
+                    )
+                }
+                onRemoveFromCache?.let {
+                    add(
+                        MenuGroupedItem(
+                            icon = R.drawable.trash,
+                            text = stringResource(R.string.remove_from_cache),
+                            onClick = {
+                                onDismiss()
+                                onRemoveFromCache()
+                            }
+                        )
+                    )
+                }
+                onRemoveFromHistory?.let {
+                    add(
+                        MenuGroupedItem(
+                            icon = R.drawable.trash,
+                            text = stringResource(R.string.remove_from_history),
+                            onClick = {
+                                onDismiss()
+                                onRemoveFromHistory()
+                            }
+                        )
+                    )
+                }
             }
 
-            onRemoveFromPlaylist?.let {
-                MenuEntry(
-                    icon = R.drawable.trash,
-                    text = stringResource(R.string.remove_from_playlist),
-                    onClick = {
-                        onDismiss()
-                        onRemoveFromPlaylist()
-                    }
-                )
-            }
+            listOf(playbackGroup, navigationGroup, libraryGroup)
+                .filter { it.isNotEmpty() }
+                .forEachIndexed { index, group ->
+                    if (index > 0) Spacer(modifier = Modifier.height(10.dp))
+                    MenuGroupedList(items = group.toImmutableList())
+                }
 
-            onHideFromDatabase?.let {
-                MenuEntry(
-                    icon = R.drawable.trash,
-                    text = stringResource(R.string.hide),
-                    onClick = onHideFromDatabase
-                )
-            }
-
-            if (!isLocal) onRemoveFromQuickPicks?.let {
-                MenuEntry(
-                    icon = R.drawable.trash,
-                    text = stringResource(R.string.hide_from_quick_picks),
-                    onClick = {
-                        onDismiss()
-                        onRemoveFromQuickPicks()
-                    }
-                )
-            }
-
-            onRemoveFromCache?.let {
-                MenuEntry(
-                    icon = R.drawable.trash,
-                    text = stringResource(R.string.remove_from_cache),
-                    onClick = {
-                        onDismiss()
-                        onRemoveFromCache()
-                    }
-                )
-            }
-
-            onRemoveFromHistory?.let {
-                MenuEntry(
-                    icon = R.drawable.trash,
-                    text = stringResource(R.string.remove_from_history),
-                    onClick = {
-                        onDismiss()
-                        onRemoveFromHistory()
-                    }
-                )
-            }
+            Spacer(modifier = Modifier.height(4.dp))
         }
     }
 }
