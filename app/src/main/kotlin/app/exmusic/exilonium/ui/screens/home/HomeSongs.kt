@@ -78,6 +78,7 @@ import app.exmusic.exilonium.utils.asMediaItem
 import app.exmusic.exilonium.utils.center
 import app.exmusic.exilonium.utils.color
 import app.exmusic.exilonium.utils.forcePlayAtIndex
+import app.exmusic.exilonium.utils.forcePlayFromBeginning
 import app.exmusic.exilonium.utils.formatted
 import app.exmusic.exilonium.utils.hapticCombinedClickable
 import app.exmusic.exilonium.utils.playingSong
@@ -298,7 +299,15 @@ fun HomeSongs(
         FloatingActionsContainerWithScrollToTop(
             lazyListState = lazyListState,
             icon = R.drawable.search,
-            onClick = onSearchClick
+            onClick = onSearchClick,
+            secondaryIcon = R.drawable.shuffle,
+            onSecondaryClick = {
+                if (filteredItems.isEmpty()) return@FloatingActionsContainerWithScrollToTop
+                binder?.stopRadio()
+                binder?.player?.forcePlayFromBeginning(
+                    filteredItems.shuffled().map(Song::asMediaItem)
+                )
+            }
         )
     }
 }

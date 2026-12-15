@@ -57,8 +57,10 @@ fun BoxScope.FloatingActionsContainerWithScrollToTop(
     modifier: Modifier = Modifier,
     visible: Boolean = true,
     @DrawableRes icon: Int? = null,
+    @DrawableRes secondaryIcon: Int? = null,
     @DrawableRes scrollIcon: Int? = R.drawable.chevron_up,
     onClick: (() -> Unit)? = null,
+    onSecondaryClick: (() -> Unit)? = null,
     onScrollToTop: (suspend () -> Unit)? = lazyListState::smoothScrollToTop,
     reverse: Boolean = false,
     insets: WindowInsets = LocalPlayerAwareWindowInsets.current
@@ -67,8 +69,10 @@ fun BoxScope.FloatingActionsContainerWithScrollToTop(
     onScrollToTop = onScrollToTop,
     reverse = reverse,
     icon = icon,
+    secondaryIcon = secondaryIcon,
     scrollIcon = scrollIcon,
     onClick = onClick,
+    onSecondaryClick = onSecondaryClick,
     insets = insets,
     modifier = modifier
 )
@@ -103,8 +107,10 @@ private fun BoxScope.FloatingActions(
     onScrollToTop: (suspend () -> Unit)? = null,
     reverse: Boolean = false,
     @DrawableRes icon: Int? = null,
+    @DrawableRes secondaryIcon: Int? = null,
     @DrawableRes scrollIcon: Int? = R.drawable.chevron_up,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    onSecondaryClick: (() -> Unit)? = null
 ) = Row(
     horizontalArrangement = Arrangement.spacedBy(16.dp),
     verticalAlignment = Alignment.Bottom,
@@ -136,6 +142,31 @@ private fun BoxScope.FloatingActions(
                     .padding(bottom = 16.dp)
                     .padding(bottomPaddingValues)
             )
+        }
+    }
+
+    secondaryIcon?.let {
+        onSecondaryClick?.let {
+            transition.AnimatedVisibility(
+                visible = { it?.isScrollingDown == false },
+                enter = slideInVertically(
+                    animationSpec = tween(durationMillis = 500, delayMillis = 0),
+                    initialOffsetY = { it }
+                ),
+                exit = slideOutVertically(
+                    animationSpec = tween(durationMillis = 500, delayMillis = 100),
+                    targetOffsetY = { it }
+                )
+            ) {
+                SecondaryButton(
+                    onClick = onSecondaryClick,
+                    iconId = secondaryIcon,
+                    enabled = transition.targetState?.isScrollingDown == false,
+                    modifier = Modifier
+                        .padding(bottom = 16.dp)
+                        .padding(bottomPaddingValues)
+                )
+            }
         }
     }
 
