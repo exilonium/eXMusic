@@ -39,9 +39,24 @@ enum class LyricsSource(
         detail = "Apple Music timings by recording",
         wordSynced = true
     ),
+    BINI_LYRICS(
+        label = "Bini Lyrics",
+        detail = "Binimum Apple Music TTML",
+        wordSynced = true
+    ),
     BETTER_LYRICS(
         label = "BetterLyrics",
         detail = "Apple Music TTML, word by word",
+        wordSynced = true
+    ),
+    PAXSENIX(
+        label = "Paxsenix",
+        detail = "Apple Music syllable & line sync",
+        wordSynced = true
+    ),
+    BETTER_LYRICS_PORTATO(
+        label = "BetterLyrics Portato",
+        detail = "QQ Music karaoke timings",
         wordSynced = true
     ),
     LYRICS_PLUS(
@@ -49,14 +64,19 @@ enum class LyricsSource(
         detail = "Syllable-synced community mirrors",
         wordSynced = true
     ),
+    YOULYPLUS(
+        label = "YouLyPlus",
+        detail = "Multi-server KPoe word sync",
+        wordSynced = true
+    ),
+    SIMP_MUSIC(
+        label = "SimpMusic",
+        detail = "Matched by video ID",
+        wordSynced = true
+    ),
     UNISON(
         label = "Unison",
         detail = "Listener-contributed word sync",
-        wordSynced = true
-    ),
-    BETTER_LYRICS_PORTATO(
-        label = "BetterLyrics Portato",
-        detail = "QQ Music karaoke timings",
         wordSynced = true
     ),
     LRCLIB(
@@ -73,31 +93,13 @@ enum class LyricsSource(
         label = "YouTube Music",
         detail = "Official plain lyrics tab",
         wordSynced = false
-    ),
-    SIMP_MUSIC(
-        label = "SimpMusic",
-        detail = "Matched by video ID",
-        wordSynced = true
-    ),
-    YOULYPLUS(
-        label = "YouLyPlus",
-        detail = "Multi-server KPoe word sync",
-        wordSynced = true
-    ),
-    PAXSENIX(
-        label = "Paxsenix",
-        detail = "Apple Music syllable & line sync",
-        wordSynced = true
-    ),
-    BINI_LYRICS(
-        label = "Bini Lyrics",
-        detail = "Binimum Apple Music TTML",
-        wordSynced = true
     );
 
     companion object {
-        private const val PREV_DEFAULT_ORDER =
-            "LRCRED,BETTER_LYRICS,BETTER_LYRICS_PORTATO,LYRICS_PLUS,SIMP_MUSIC,UNISON,LRCLIB,KUGOU,YOUTUBE_MUSIC"
+        private val prevDefaults = setOf(
+            "LRCRED,BETTER_LYRICS,BETTER_LYRICS_PORTATO,LYRICS_PLUS,SIMP_MUSIC,UNISON,LRCLIB,KUGOU,YOUTUBE_MUSIC",
+            "LRCRED,BETTER_LYRICS,LYRICS_PLUS,UNISON,BETTER_LYRICS_PORTATO,LRCLIB,KUGOU,YOUTUBE_MUSIC,SIMP_MUSIC"
+        )
         val defaultOrderString: String = entries.joinToString(",") { it.name }
 
         private fun parseTokens(raw: String): List<LyricsSource> =
@@ -105,7 +107,7 @@ enum class LyricsSource(
             else raw.split(",").mapNotNull { token -> entries.firstOrNull { it.name == token.trim() } }
 
         fun resolveOrder(savedOrder: String): List<LyricsSource> {
-            if (savedOrder.isBlank() || savedOrder == PREV_DEFAULT_ORDER) return entries
+            if (savedOrder.isBlank() || savedOrder in prevDefaults) return entries
             val parsed = parseTokens(savedOrder).distinct()
             return parsed + entries.filterNot { it in parsed }
         }
