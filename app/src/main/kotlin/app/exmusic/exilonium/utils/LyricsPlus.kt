@@ -316,6 +316,20 @@ object LyricsPlus {
         return parseTtml(ttml)
     }
 
+    private fun sources(
+        title: String,
+        artist: String,
+        durationSeconds: Long,
+        videoId: String?
+    ): List<Pair<String, () -> String?>> = buildList {
+        add("KPoe" to { fetchKpoe(title, artist, durationSeconds) })
+        add("LRCRed Match" to { fetchLrcRedMatch(title, artist, durationSeconds) })
+        add("LRCRed" to { fetchLrcred(title, artist, durationSeconds) })
+        if (!videoId.isNullOrBlank()) {
+            add("Unison" to { fetchUnison(videoId) })
+        }
+    }
+
     suspend fun fetchLyrics(
         title: String,
         artist: String,
@@ -324,14 +338,8 @@ object LyricsPlus {
     ): String? = withContext(Dispatchers.IO) {
         coroutineScope {
             val channel = Channel<String?>(Channel.UNLIMITED)
-            val jobs = buildList {
-                add(launch { channel.send(fetchKpoe(title, artist, durationSeconds)) })
-                add(launch { channel.send(fetchLrcRedMatch(title, artist, durationSeconds)) })
-                add(launch { channel.send(fetchLrcred(title, artist, durationSeconds)) })
-                if (!videoId.isNullOrBlank()) {
-                    add(launch { channel.send(fetchUnison(videoId)) })
-                }
-            }
+            val providers = sources(title, artist, durationSeconds, videoId)
+            val jobs = providers.map { (_, fetch) -> launch { channel.send(fetch()) } }
             var wordSynced: String? = null
             var fallback: String? = null
             for (ignored in jobs.indices) {
@@ -363,15 +371,9 @@ object LyricsPlus {
         videoId: String? = null
     ): List<WordSyncMatch> = withContext(Dispatchers.IO) {
         coroutineScope {
-            val kpoe = async { fetchKpoe(title, artist, durationSeconds)?.let { "KPoe" to it } }
-            val lrcredMatch = async {
-                fetchLrcRedMatch(title, artist, durationSeconds)?.let { "LRCRed Match" to it }
-            }
-            val lrcred = async { fetchLrcred(title, artist, durationSeconds)?.let { "LRCRed" to it } }
-            val unison = async {
-                if (!videoId.isNullOrBlank()) fetchUnison(videoId)?.let { "Unison" to it } else null
-            }
-            listOfNotNull(kpoe.await(), lrcredMatch.await(), lrcred.await(), unison.await())
+            sources(title, artist, durationSeconds, videoId)
+                .map { (name, fetch) -> async { fetch()?.let { name to it } } }
+                .mapNotNull { it.await() }
                 .distinctBy { it.second }
                 .map { (source, raw) ->
                     WordSyncMatch(

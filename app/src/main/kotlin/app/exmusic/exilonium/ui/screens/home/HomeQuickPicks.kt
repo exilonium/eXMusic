@@ -1,62 +1,40 @@
 package app.exmusic.exilonium.ui.screens.home
 
-import androidx.compose.animation.core.CubicBezierEasing
+import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ContainedLoadingIndicator
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -69,29 +47,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.times
 import androidx.compose.ui.util.lerp
 import app.exmusic.compose.persist.persist
 import app.exmusic.core.ui.Dimensions
 import app.exmusic.core.ui.LocalAppearance
-import app.exmusic.core.ui.shimmer
 import app.exmusic.core.ui.utils.isLandscape
-import app.exmusic.core.ui.utils.px
 import app.exmusic.exilonium.Database
 import app.exmusic.exilonium.LocalPlayerAwareWindowInsets
 import app.exmusic.exilonium.LocalPlayerServiceBinder
@@ -100,40 +67,27 @@ import app.exmusic.exilonium.models.Song
 import app.exmusic.exilonium.preferences.AppearancePreferences
 import app.exmusic.exilonium.preferences.DataPreferences
 import app.exmusic.exilonium.query
-import app.exmusic.exilonium.ui.components.FadingRow
 import app.exmusic.exilonium.ui.components.LocalMenuState
-import app.exmusic.exilonium.ui.components.ShimmerHost
 import app.exmusic.exilonium.ui.components.screenBackground
 import app.exmusic.exilonium.ui.components.themed.FloatingActionsContainerWithScrollToTop
 import app.exmusic.exilonium.ui.components.themed.Header
-import app.exmusic.exilonium.ui.components.themed.HeaderIconButton
 import app.exmusic.exilonium.ui.components.themed.NonQueuedMediaItemMenu
 import app.exmusic.exilonium.ui.components.themed.SecondaryTextButton
-import app.exmusic.exilonium.ui.components.themed.TextPlaceholder
 import app.exmusic.exilonium.ui.items.AlbumItem
-import app.exmusic.exilonium.ui.items.AlbumItemPlaceholder
 import app.exmusic.exilonium.ui.items.ArtistItem
-import app.exmusic.exilonium.ui.items.ArtistItemPlaceholder
 import app.exmusic.exilonium.ui.items.PlaylistItem
-import app.exmusic.exilonium.ui.items.PlaylistItemPlaceholder
-import app.exmusic.exilonium.ui.items.SongItem
-import app.exmusic.exilonium.ui.items.SongItemPlaceholder
 import app.exmusic.exilonium.ui.screens.Route
 import app.exmusic.exilonium.utils.asMediaItem
 import app.exmusic.exilonium.utils.center
-import app.exmusic.exilonium.utils.color
 import app.exmusic.exilonium.utils.forcePlay
 import app.exmusic.exilonium.utils.forcePlayAtIndex
 import app.exmusic.exilonium.utils.forcePlayFromBeginning
-import app.exmusic.exilonium.utils.hapticCombinedClickable
 import app.exmusic.exilonium.utils.performTickHaptic
 import app.exmusic.exilonium.utils.playingSong
 import app.exmusic.exilonium.utils.rememberHapticFeedback
-import app.exmusic.exilonium.utils.rememberSnapLayoutInfo
 import app.exmusic.exilonium.utils.secondary
 import app.exmusic.exilonium.utils.semiBold
 import app.exmusic.exilonium.utils.storeRelatedPage
-import app.exmusic.exilonium.utils.thumbnail
 import app.exmusic.providers.innertube.Innertube
 import app.exmusic.providers.innertube.models.NavigationEndpoint
 import app.exmusic.providers.innertube.models.bodies.BrowseBody
@@ -145,28 +99,21 @@ import app.exmusic.providers.innertube.requests.discoverPage
 import app.exmusic.providers.innertube.requests.homePage
 import app.exmusic.providers.innertube.requests.playlistPage
 import app.exmusic.providers.innertube.requests.relatedPage
-import coil3.compose.AsyncImage
-import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val QUICK_PICKS_SIZE = 24
 private const val SPEED_DIAL_SIZE = 20
-private const val SPEED_DIAL_PAGE_SIZE = 4
-private const val SPEED_DIAL_COLUMNS = 2
 private const val DEFAULT_SEED_ID = "J7p4bzqLvCw"
-private const val REVEAL_FADE_MS = 420
-private val REVEAL_SLIDE_DP = 20.dp
-private val RevealEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 private val defaultSeed = Song(
     id = DEFAULT_SEED_ID,
@@ -249,6 +196,7 @@ fun QuickPicks(
     var selectedChip by remember { mutableStateOf<Innertube.FeedPage.Chip?>(null) }
     var previousFeedPage by remember { mutableStateOf<Innertube.FeedPage?>(null) }
     var loadingChip by remember { mutableStateOf(false) }
+    var chipJob by remember { mutableStateOf<Job?>(null) }
 
     LaunchedEffect(refreshNonce) {
         val isRefresh = refreshNonce > handledRefreshNonce
@@ -291,11 +239,10 @@ fun QuickPicks(
                 val seedItem = seedSong.asMediaItem
                 val known = runCatching { Database.relatedSongsCount(seedItem.mediaId) }.getOrDefault(0)
                 val shouldFetch = isRefresh || !hasLoadedSession
-                val needsRelated = shouldFetch || known == 0 || seedChanged || relatedPage == null ||
-                    relatedPage!!.isEmpty
-                val needsPersonalized = shouldFetch || personalizedPage == null ||
-                    personalizedPage!!.sections.isEmpty()
-                val needsFeed = shouldFetch || feedPage == null || feedPage!!.sections.isEmpty()
+                val needsRelated = shouldFetch || known == 0 || seedChanged ||
+                    relatedPage?.isEmpty != false
+                val needsPersonalized = shouldFetch || personalizedPage?.sections.isNullOrEmpty()
+                val needsFeed = shouldFetch || feedPage?.sections.isNullOrEmpty()
 
                 var nextRelated: Innertube.RelatedPage? = null
                 var nextPersonalized: Innertube.FeedPage? = null
@@ -304,48 +251,7 @@ fun QuickPicks(
                 coroutineScope {
                     val relatedDeferred = if (needsRelated) async { storeRelatedPage(seedItem)?.getOrNull() } else null
                     val personalizedDeferred = if (needsPersonalized) {
-                        async {
-                            val songSeeds = (Database.trending(limit = 10).first() +
-                                Database.history(size = 10).first())
-                                .filter { it.id != seedSong.id && !it.id.startsWith("local:") }
-                                .distinctBy { it.id }
-                                .let { if (isRefresh) it.shuffled() else it }
-                                .take(2)
-                            val artistSeeds = Database.topArtists(limit = 6).first()
-                                .let { if (isRefresh) it.shuffled() else it }
-                                .take(2)
-                            if (songSeeds.isEmpty() && artistSeeds.isEmpty()) return@async null
-                            val becauseLabel = context.getString(R.string.because_you_like)
-                            fun shelf(title: String?, vararg groups: List<Innertube.Item>?): Innertube.FeedPage.Shelf? {
-                                val items = groups.flatMap { it.orEmpty() }.distinctBy { it.key }
-                                return if (title.isNullOrBlank() || items.isEmpty()) null
-                                else Innertube.FeedPage.Shelf(title = title, strapline = becauseLabel, items = items)
-                            }
-                            val shelves = listOf(
-                                songSeeds.map { s ->
-                                    async {
-                                        Innertube.relatedPage(NextBody(videoId = s.id))?.getOrNull()
-                                            ?.let { shelf(s.title, it.songs, it.albums, it.playlists) }
-                                    }
-                                },
-                                artistSeeds.map { a ->
-                                    async {
-                                        val page = Innertube.artistPage(BrowseBody(browseId = a.id))?.getOrNull()
-                                            ?: return@async null
-                                        val songs = page.songsEndpoint?.let { ep ->
-                                            ep.browseId?.let { id ->
-                                                Innertube.playlistPage(
-                                                    BrowseBody(browseId = id, params = ep.params)
-                                                )?.getOrNull()?.songsPage?.items?.take(QUICK_PICKS_SIZE)
-                                            }
-                                        }.takeUnless { it.isNullOrEmpty() } ?: page.songs
-                                        shelf(a.name, page.albums, page.singles, songs)
-                                    }
-                                }
-                            ).flatten().awaitAll().filterNotNull()
-                            if (shelves.isEmpty()) null
-                            else Innertube.FeedPage(sections = shelves, continuation = null)
-                        }
+                        async { buildPersonalizedFeed(context, seedSong.id, isRefresh) }
                     } else null
                     val feedDeferred = if (needsFeed) async { Innertube.homePage()?.getOrNull() } else null
 
@@ -386,9 +292,13 @@ fun QuickPicks(
 
     // Feed Quick Picks and Speed Dial from the local library (plays, rotation, forgotten favourites)
     LaunchedEffect(Unit) {
+        Database.forgottenFavorites(limit = QUICK_PICKS_SIZE).collect { forgottenSongs = it }
+    }
+
+    LaunchedEffect(Unit) {
         combine(
             Database.quickPicks(),
-            Database.forgottenFavorites(limit = QUICK_PICKS_SIZE)
+            snapshotFlow { forgottenSongs.orEmpty() }
         ) { related, forgotten -> (related + forgotten).distinctBy { it.id } }.collect { songs ->
             picks = songs
                 .filterNot { AppearancePreferences.hideExplicit && it.explicit }
@@ -404,10 +314,6 @@ fun QuickPicks(
 
     LaunchedEffect(Unit) {
         Database.history(size = QUICK_PICKS_SIZE).collect { keepListeningSongs = it }
-    }
-
-    LaunchedEffect(Unit) {
-        Database.forgottenFavorites(limit = QUICK_PICKS_SIZE).collect { forgottenSongs = it }
     }
 
     val listState = rememberLazyListState()
@@ -842,82 +748,58 @@ fun QuickPicks(
                         }
                     }
 
-                    related?.albums?.takeIf { it.isNotEmpty() }?.let { albums ->
-                        item(key = "related_albums", contentType = "albums_row") {
-                            Column {
-                                BasicText(
-                                    text = stringResource(R.string.related_albums),
-                                    style = typography.m.semiBold,
-                                    modifier = sectionTextModifier
-                                )
-
-                                LazyRow(contentPadding = endPaddingValues) {
-                                    items(
-                                        items = albums.distinctBy(Innertube.AlbumItem::key),
-                                        key = Innertube.AlbumItem::key
-                                    ) { album ->
-                                        AlbumItem(
-                                            album = album,
-                                            thumbnailSize = Dimensions.thumbnails.album,
-                                            alternative = true,
-                                            modifier = Modifier.clickable { onAlbumClick(album) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                    relatedMediaRow(
+                        key = "related_albums",
+                        contentType = "albums_row",
+                        titleRes = R.string.related_albums,
+                        items = related?.albums.orEmpty(),
+                        itemKey = Innertube.AlbumItem::key,
+                        sectionTextModifier = sectionTextModifier,
+                        sectionTitleStyle = typography.m.semiBold,
+                        endPaddingValues = endPaddingValues
+                    ) { album ->
+                        AlbumItem(
+                            album = album,
+                            thumbnailSize = Dimensions.thumbnails.album,
+                            alternative = true,
+                            modifier = Modifier.clickable { onAlbumClick(album) }
+                        )
                     }
 
-                    related?.artists?.takeIf { it.isNotEmpty() }?.let { artists ->
-                        item(key = "similar_artists", contentType = "artists_row") {
-                            Column {
-                                BasicText(
-                                    text = stringResource(R.string.similar_artists),
-                                    style = typography.m.semiBold,
-                                    modifier = sectionTextModifier
-                                )
-
-                                LazyRow(contentPadding = endPaddingValues) {
-                                    items(
-                                        items = artists.distinctBy(Innertube.ArtistItem::key),
-                                        key = Innertube.ArtistItem::key
-                                    ) { artist ->
-                                        ArtistItem(
-                                            artist = artist,
-                                            thumbnailSize = Dimensions.thumbnails.artist,
-                                            alternative = true,
-                                            modifier = Modifier.clickable { onArtistClick(artist) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                    relatedMediaRow(
+                        key = "similar_artists",
+                        contentType = "artists_row",
+                        titleRes = R.string.similar_artists,
+                        items = related?.artists.orEmpty(),
+                        itemKey = Innertube.ArtistItem::key,
+                        sectionTextModifier = sectionTextModifier,
+                        sectionTitleStyle = typography.m.semiBold,
+                        endPaddingValues = endPaddingValues
+                    ) { artist ->
+                        ArtistItem(
+                            artist = artist,
+                            thumbnailSize = Dimensions.thumbnails.artist,
+                            alternative = true,
+                            modifier = Modifier.clickable { onArtistClick(artist) }
+                        )
                     }
 
-                    related?.playlists?.takeIf { it.isNotEmpty() }?.let { playlists ->
-                        item(key = "recommended_playlists", contentType = "playlists_row") {
-                            Column {
-                                BasicText(
-                                    text = stringResource(R.string.recommended_playlists),
-                                    style = typography.m.semiBold,
-                                    modifier = sectionTextModifier
-                                )
-
-                                LazyRow(contentPadding = endPaddingValues) {
-                                    items(
-                                        items = playlists.distinctBy(Innertube.PlaylistItem::key),
-                                        key = Innertube.PlaylistItem::key
-                                    ) { playlist ->
-                                        PlaylistItem(
-                                            playlist = playlist,
-                                            thumbnailSize = Dimensions.thumbnails.playlist,
-                                            alternative = true,
-                                            modifier = Modifier.clickable { onPlaylistClick(playlist) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                    relatedMediaRow(
+                        key = "recommended_playlists",
+                        contentType = "playlists_row",
+                        titleRes = R.string.recommended_playlists,
+                        items = related?.playlists.orEmpty(),
+                        itemKey = Innertube.PlaylistItem::key,
+                        sectionTextModifier = sectionTextModifier,
+                        sectionTitleStyle = typography.m.semiBold,
+                        endPaddingValues = endPaddingValues
+                    ) { playlist ->
+                        PlaylistItem(
+                            playlist = playlist,
+                            thumbnailSize = Dimensions.thumbnails.playlist,
+                            alternative = true,
+                            modifier = Modifier.clickable { onPlaylistClick(playlist) }
+                        )
                     }
 
                     if (feedChips.isNotEmpty() || homeShelves.isNotEmpty()) {
@@ -948,6 +830,7 @@ fun QuickPicks(
                                         selected = isSelected,
                                         onClick = {
                                             haptic.performTickHaptic()
+                                            chipJob?.cancel()
                                             if (isSelected) {
                                                 selectedChip = null
                                                 loadingChip = false
@@ -958,7 +841,7 @@ fun QuickPicks(
                                                 selectedChip = chip
                                                 loadingChip = true
                                                 val chipsToKeep = previousFeedPage?.chips ?: feedChips
-                                                scope.launch {
+                                                chipJob = scope.launch {
                                                     try {
                                                         val filtered = withContext(Dispatchers.IO) {
                                                             Innertube.homePage(params = chip.params)?.getOrNull()
@@ -1117,795 +1000,90 @@ fun QuickPicks(
     }
 }
 
-@Composable
-private fun SpeedDialSection(
-    songs: ImmutableList<Song>,
-    currentMediaId: String?,
-    playing: Boolean,
-    endPaddingValues: PaddingValues,
-    onPlayAtIndex: (Int) -> Unit,
-    onRandomClick: () -> Unit,
-    onLongClickSong: (Song) -> Unit,
-    modifier: Modifier = Modifier,
-    revealed: Boolean = true
-) {
-    val progress by animateFloatAsState(
-        targetValue = if (revealed) 1f else 0f,
-        animationSpec = tween(durationMillis = REVEAL_FADE_MS, easing = RevealEasing),
-        label = "reveal_speed_dial"
-    )
-    val slidePx = with(LocalDensity.current) { REVEAL_SLIDE_DP.toPx() }
-    Column(
-        modifier = modifier.graphicsLayer {
-            alpha = progress
-            translationY = (1f - progress) * slidePx
-            compositingStrategy = CompositingStrategy.ModulateAlpha
-        }
-    ) {
-        val (colorPalette, typography, _, thumbnailShape) = LocalAppearance.current
-        val pages = remember(songs) { songs.chunked(SPEED_DIAL_PAGE_SIZE) }
-        val pagerState = rememberPagerState { pages.size }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(top = 24.dp, bottom = 8.dp)
-                .padding(endPaddingValues)
-        ) {
-            BasicText(
-                text = stringResource(R.string.speed_dial),
-                style = typography.m.semiBold
-            )
-            FilledTonalIconButton(
-                onClick = onRandomClick,
-                shape = thumbnailShape,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = colorPalette.background1,
-                    contentColor = colorPalette.textSecondary
-                ),
-                modifier = Modifier.size(36.dp)
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.dice),
-                    contentDescription = stringResource(R.string.shuffle),
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
-
-        HorizontalPager(
-            state = pagerState,
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            pageSpacing = 12.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) { pageIndex ->
-            val pageSongs = pages[pageIndex]
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                for (rowIndex in 0 until SPEED_DIAL_COLUMNS) {
-                    val start = rowIndex * SPEED_DIAL_COLUMNS
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        for (colIndex in 0 until SPEED_DIAL_COLUMNS) {
-                            val itemOffset = start + colIndex
-                            val song = pageSongs.getOrNull(itemOffset)
-                            if (song == null) {
-                                Spacer(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .aspectRatio(1f)
-                                )
-                            } else {
-                                val globalIndex = pageIndex * SPEED_DIAL_PAGE_SIZE + itemOffset
-                                val isCurrent = playing && currentMediaId == song.id
-                                ElevatedCard(
-                                    shape = thumbnailShape,
-                                    colors = CardDefaults.elevatedCardColors(
-                                        containerColor = colorPalette.background1
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .aspectRatio(1f)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .hapticCombinedClickable(
-                                                onClick = { onPlayAtIndex(globalIndex) },
-                                                onLongClick = { onLongClickSong(song) }
-                                            )
-                                    ) {
-                                        AsyncImage(
-                                            model = song.thumbnailUrl?.thumbnail(Dimensions.thumbnails.album.px),
-                                            error = painterResource(id = R.drawable.ic_launcher_foreground),
-                                            contentDescription = song.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .background(
-                                                    Brush.verticalGradient(
-                                                        listOf(
-                                                            if (isCurrent) {
-                                                                Color.Black.copy(alpha = 0.45f)
-                                                            } else {
-                                                                Color.Transparent
-                                                            },
-                                                            Color.Black.copy(alpha = if (isCurrent) 0.65f else 0.55f),
-                                                            Color.Black.copy(alpha = 0.9f)
-                                                        )
-                                                    )
-                                                )
-                                        )
-                                        if (isCurrent) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .padding(8.dp)
-                                                    .size(8.dp)
-                                                    .clip(thumbnailShape)
-                                                    .background(colorPalette.accent)
-                                            )
-                                        }
-                                        Column(
-                                            modifier = Modifier
-                                                .align(Alignment.BottomStart)
-                                                .padding(horizontal = 8.dp, vertical = 6.dp)
-                                        ) {
-                                            BasicText(
-                                                text = song.title,
-                                                style = typography.xxs.semiBold.color(
-                                                    if (isCurrent) colorPalette.accent else Color.White
-                                                ),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            song.artistsText?.takeIf { it.isNotBlank() }?.let { artists ->
-                                                BasicText(
-                                                    text = artists,
-                                                    style = typography.xxs.color(Color.White.copy(alpha = 0.72f)),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (pages.size > 1) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp)
-                    .padding(endPaddingValues)
-            ) {
-                repeat(pages.size) { index ->
-                    val active = pagerState.currentPage == index
-                    Box(
-                        modifier = Modifier
-                            .size(width = if (active) 16.dp else 6.dp, height = 6.dp)
-                            .clip(thumbnailShape)
-                            .background(
-                                if (active) colorPalette.accent else colorPalette.textDisabled.copy(alpha = 0.35f)
-                            )
-                    )
-                }
-            }
-        }
-    }
+private fun buildShelf(
+    title: String?,
+    strapline: String,
+    vararg groups: List<Innertube.Item>?
+): Innertube.FeedPage.Shelf? {
+    val items = groups.flatMap { it.orEmpty() }.distinctBy { it.key }
+    return if (title.isNullOrBlank() || items.isEmpty()) null
+    else Innertube.FeedPage.Shelf(title = title, strapline = strapline, items = items)
 }
 
-@Composable
-private fun FeedShelfSection(
-    shelf: Innertube.FeedPage.Shelf,
-    widthFactor: Float,
-    itemWidth: Dp,
-    currentMediaId: String?,
-    playing: Boolean,
+private suspend fun fetchArtistShelf(
+    artistId: String,
+    artistName: String?,
+    strapline: String
+): Innertube.FeedPage.Shelf? {
+    val page = Innertube.artistPage(BrowseBody(browseId = artistId))?.getOrNull() ?: return null
+    val endpoint = page.songsEndpoint
+    val songs = endpoint?.browseId?.let { id ->
+        Innertube.playlistPage(
+            BrowseBody(browseId = id, params = endpoint.params)
+        )?.getOrNull()?.songsPage?.items?.take(QUICK_PICKS_SIZE)
+    }.takeUnless { it.isNullOrEmpty() } ?: page.songs
+    return buildShelf(artistName, strapline, page.albums, page.singles, songs)
+}
+
+private suspend fun buildPersonalizedFeed(
+    context: Context,
+    excludeSongId: String,
+    shuffle: Boolean
+): Innertube.FeedPage? = coroutineScope {
+    val songSeeds = (Database.trending(limit = 10).first() + Database.history(size = 10).first())
+        .filter { it.id != excludeSongId && !it.id.startsWith("local:") }
+        .distinctBy { it.id }
+        .let { if (shuffle) it.shuffled() else it }
+        .take(2)
+    val artistSeeds = Database.topArtists(limit = 6).first()
+        .let { if (shuffle) it.shuffled() else it }
+        .take(2)
+    if (songSeeds.isEmpty() && artistSeeds.isEmpty()) return@coroutineScope null
+
+    val becauseLabel = context.getString(R.string.because_you_like)
+    val shelves = listOf(
+        songSeeds.map { song ->
+            async {
+                Innertube.relatedPage(NextBody(videoId = song.id))?.getOrNull()
+                    ?.let { buildShelf(song.title, becauseLabel, it.songs, it.albums, it.playlists) }
+            }
+        },
+        artistSeeds.map { artist ->
+            async { fetchArtistShelf(artist.id, artist.name, becauseLabel) }
+        }
+    ).flatten().awaitAll().filterNotNull()
+
+    if (shelves.isEmpty()) null else Innertube.FeedPage(sections = shelves, continuation = null)
+}
+
+private inline fun <T> LazyListScope.relatedMediaRow(
+    key: String,
+    contentType: String,
+    titleRes: Int,
+    items: List<T>,
+    crossinline itemKey: (T) -> String,
+    sectionTextModifier: Modifier,
+    sectionTitleStyle: TextStyle,
     endPaddingValues: PaddingValues,
-    onAlbumClick: (Innertube.AlbumItem) -> Unit,
-    onArtistClick: (Innertube.ArtistItem) -> Unit,
-    onPlaylistClick: (Innertube.PlaylistItem) -> Unit,
-    onPlaySongs: (List<Innertube.SongItem>) -> Unit,
-    onSongClick: (Innertube.SongItem) -> Unit,
-    onSongLongClick: (Innertube.SongItem) -> Unit,
-    modifier: Modifier = Modifier,
-    revealed: Boolean = true
+    crossinline itemContent: @Composable (T) -> Unit
 ) {
-    val progress by animateFloatAsState(
-        targetValue = if (revealed) 1f else 0f,
-        animationSpec = tween(durationMillis = REVEAL_FADE_MS, easing = RevealEasing),
-        label = "reveal_shelf"
-    )
-    val slidePx = with(LocalDensity.current) { REVEAL_SLIDE_DP.toPx() }
-    Column(
-        modifier = modifier.graphicsLayer {
-            alpha = progress
-            translationY = (1f - progress) * slidePx
-            compositingStrategy = CompositingStrategy.ModulateAlpha
-        }
-    ) {
-        val (_, typography) = LocalAppearance.current
-        val shelfSongs = remember(shelf.items) {
-            shelf.items.filterIsInstance<Innertube.SongItem>().distinctBy(Innertube.SongItem::key)
-        }
-        val distinctItems = remember(shelf.items) { shelf.items.distinctBy { it.key } }
-        val nonSongItems = remember(distinctItems) { distinctItems.filterNot { it is Innertube.SongItem } }
-        val headerModifier = Modifier
-            .padding(horizontal = 16.dp)
-            .padding(top = 24.dp, bottom = 8.dp)
-            .padding(endPaddingValues)
+    if (items.isEmpty()) return
+    item(key = key, contentType = contentType) {
+        Column {
+            BasicText(
+                text = stringResource(titleRes),
+                style = sectionTitleStyle,
+                modifier = sectionTextModifier
+            )
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = headerModifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                shelf.strapline?.takeIf { it.isNotBlank() }?.let { strapline ->
-                    BasicText(
-                        text = strapline.uppercase(),
-                        style = typography.xxs.semiBold.secondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                shelf.title?.takeIf { it.isNotBlank() }?.let { title ->
-                    BasicText(
-                        text = title,
-                        style = typography.m.semiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            if (shelfSongs.isNotEmpty()) {
-                SecondaryTextButton(
-                    text = stringResource(R.string.play),
-                    onClick = { onPlaySongs(shelfSongs) }
-                )
-            }
-        }
-
-        if (nonSongItems.isNotEmpty()) {
             LazyRow(contentPadding = endPaddingValues) {
                 items(
-                    items = nonSongItems,
-                    key = { "${shelf.title}_${it.key}" }
-                ) { item ->
-                    when (item) {
-                        is Innertube.AlbumItem -> AlbumItem(
-                            album = item,
-                            thumbnailSize = Dimensions.thumbnails.album,
-                            alternative = true,
-                            modifier = Modifier.clickable { onAlbumClick(item) }
-                        )
-
-                        is Innertube.ArtistItem -> ArtistItem(
-                            artist = item,
-                            thumbnailSize = Dimensions.thumbnails.artist,
-                            alternative = true,
-                            modifier = Modifier.clickable { onArtistClick(item) }
-                        )
-
-                        is Innertube.PlaylistItem -> PlaylistItem(
-                            playlist = item,
-                            thumbnailSize = Dimensions.thumbnails.playlist,
-                            alternative = true,
-                            modifier = Modifier.clickable { onPlaylistClick(item) }
-                        )
-
-                        is Innertube.SongItem,
-                        is Innertube.VideoItem,
-                        is Innertube.Mood.Item -> Unit
-                    }
-                }
-            }
-        }
-
-        if (shelfSongs.isNotEmpty()) {
-            RemoteSongsGrid(
-                songs = shelfSongs.toImmutableList(),
-                keyPrefix = shelf.title.orEmpty(),
-                widthFactor = widthFactor,
-                itemWidth = itemWidth,
-                endPaddingValues = endPaddingValues,
-                currentMediaId = currentMediaId,
-                playing = playing,
-                onSongClick = onSongClick,
-                onSongLongClick = onSongLongClick
-            )
-        }
-    }
-}
-
-@Composable
-private fun DiscoverSections(
-    page: Innertube.DiscoverPage,
-    moodGridState: androidx.compose.foundation.lazy.grid.LazyGridState,
-    widthFactor: Float,
-    itemWidth: Dp,
-    endPaddingValues: PaddingValues,
-    currentMediaId: String?,
-    playing: Boolean,
-    onMoodClick: (Innertube.Mood.Item) -> Unit,
-    onMoreMoodsClick: () -> Unit,
-    onNewReleaseAlbumClick: (String) -> Unit,
-    onMoreAlbumsClick: () -> Unit,
-    onBrowsePlaylistClick: (String) -> Unit,
-    onSongClick: (Innertube.SongItem) -> Unit,
-    onSongLongClick: (Innertube.SongItem) -> Unit,
-    modifier: Modifier = Modifier,
-    revealed: Boolean = true
-) {
-    val progress by animateFloatAsState(
-        targetValue = if (revealed) 1f else 0f,
-        animationSpec = tween(durationMillis = REVEAL_FADE_MS, easing = RevealEasing),
-        label = "reveal_discover"
-    )
-    val slidePx = with(LocalDensity.current) { REVEAL_SLIDE_DP.toPx() }
-    Column(
-        modifier = modifier.graphicsLayer {
-            alpha = progress
-            translationY = (1f - progress) * slidePx
-            compositingStrategy = CompositingStrategy.ModulateAlpha
-        }
-    ) {
-        val (_, typography) = LocalAppearance.current
-        val headerModifier = Modifier
-            .padding(horizontal = 16.dp)
-            .padding(top = 24.dp, bottom = 8.dp)
-            .padding(endPaddingValues)
-
-        if (page.moods.isNotEmpty()) {
-            val moodSnapLayoutInfoProvider = rememberSnapLayoutInfo(
-                lazyGridState = moodGridState,
-                positionInLayout = { layoutSize, itemSize -> layoutSize * widthFactor / 2f - itemSize / 2f }
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                FadingRow(modifier = Modifier.weight(weight = 1f, fill = false)) {
-                    BasicText(
-                        text = stringResource(R.string.moods_and_genres),
-                        style = typography.m.semiBold,
-                        modifier = headerModifier
-                    )
-                }
-                SecondaryTextButton(
-                    text = stringResource(R.string.more),
-                    onClick = onMoreMoodsClick,
-                    modifier = headerModifier
-                )
-            }
-
-            val sortedMoods = remember(page.moods) {
-                page.moods.sortedBy { it.title }.distinctBy { it.endpoint.params ?: it.title }
-            }
-            LazyHorizontalGrid(
-                state = moodGridState,
-                rows = GridCells.Fixed(4),
-                flingBehavior = rememberSnapFlingBehavior(moodSnapLayoutInfoProvider),
-                contentPadding = endPaddingValues,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height((4 * (64 + 4)).dp)
-            ) {
-                items(
-                    items = sortedMoods,
-                    key = { it.endpoint.params ?: it.title }
-                ) { mood ->
-                    MoodItem(
-                        mood = mood,
-                        onClick = { mood.endpoint.browseId?.let { onMoodClick(mood) } },
-                        modifier = Modifier
-                            .width(itemWidth)
-                            .padding(4.dp)
-                    )
-                }
-            }
-        }
-
-        if (page.newReleaseAlbums.isNotEmpty()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                FadingRow(modifier = Modifier.weight(weight = 1f, fill = false)) {
-                    BasicText(
-                        text = stringResource(R.string.new_released_albums),
-                        style = typography.m.semiBold,
-                        modifier = headerModifier
-                    )
-                }
-                SecondaryTextButton(
-                    text = stringResource(R.string.more),
-                    onClick = onMoreAlbumsClick,
-                    modifier = headerModifier
-                )
-            }
-
-            val newReleaseAlbums = remember(page.newReleaseAlbums) {
-                page.newReleaseAlbums.distinctBy { it.key }
-            }
-            LazyRow(contentPadding = endPaddingValues) {
-                items(items = newReleaseAlbums, key = { it.key }) { album ->
-                    AlbumItem(
-                        album = album,
-                        thumbnailSize = Dimensions.thumbnails.album,
-                        alternative = true,
-                        modifier = Modifier.clickable { onNewReleaseAlbumClick(album.key) }
-                    )
-                }
-            }
-        }
-
-        if (page.trending.songs.isNotEmpty()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                FadingRow(modifier = Modifier.weight(weight = 1f, fill = false)) {
-                    BasicText(
-                        text = stringResource(R.string.trending),
-                        style = typography.m.semiBold,
-                        modifier = headerModifier
-                    )
-                }
-                page.trending.endpoint?.browseId?.let { browseId ->
-                    SecondaryTextButton(
-                        text = stringResource(R.string.more),
-                        onClick = { onBrowsePlaylistClick(browseId) },
-                        modifier = headerModifier
-                    )
-                }
-            }
-
-            RemoteSongsGrid(
-                songs = page.trending.songs.distinctBy(Innertube.SongItem::key).toImmutableList(),
-                keyPrefix = "trending",
-                widthFactor = widthFactor,
-                itemWidth = itemWidth,
-                endPaddingValues = endPaddingValues,
-                currentMediaId = currentMediaId,
-                playing = playing,
-                onSongClick = onSongClick,
-                onSongLongClick = onSongLongClick
-            )
-        }
-    }
-}
-
-private fun LazyListScope.feedShelves(
-    keyPrefix: String,
-    shelves: List<Innertube.FeedPage.Shelf>,
-    revealedKeys: Map<Any, Boolean>,
-    widthFactor: Float,
-    itemWidth: Dp,
-    currentMediaId: String?,
-    playing: Boolean,
-    endPaddingValues: PaddingValues,
-    onAlbumClick: (Innertube.AlbumItem) -> Unit,
-    onArtistClick: (Innertube.ArtistItem) -> Unit,
-    onPlaylistClick: (Innertube.PlaylistItem) -> Unit,
-    onPlaySongs: (List<Innertube.SongItem>) -> Unit,
-    onSongClick: (Innertube.SongItem) -> Unit,
-    onSongLongClick: (Innertube.SongItem) -> Unit
-) = itemsIndexed(
-    items = shelves,
-    key = { index, shelf -> "${keyPrefix}_${index}_${shelf.title.orEmpty()}_${shelf.strapline.orEmpty()}" },
-    contentType = { _, _ -> "feed_shelf" }
-) { index, shelf ->
-    val itemKey = "${keyPrefix}_${index}_${shelf.title.orEmpty()}_${shelf.strapline.orEmpty()}"
-    FeedShelfSection(
-        shelf = shelf,
-        revealed = revealedKeys[itemKey] == true,
-        widthFactor = widthFactor,
-        itemWidth = itemWidth,
-        currentMediaId = currentMediaId,
-        playing = playing,
-        endPaddingValues = endPaddingValues,
-        onAlbumClick = onAlbumClick,
-        onArtistClick = onArtistClick,
-        onPlaylistClick = onPlaylistClick,
-        onPlaySongs = onPlaySongs,
-        onSongClick = onSongClick,
-        onSongLongClick = onSongLongClick
-    )
-}
-
-@Composable
-private fun LocalSongsSection(
-    songs: ImmutableList<Song>,
-    keyPrefix: String,
-    widthFactor: Float,
-    itemWidth: Dp,
-    endPaddingValues: PaddingValues,
-    currentMediaId: String?,
-    playing: Boolean,
-    onSongClick: (Int) -> Unit,
-    onSongLongClick: (Song) -> Unit,
-    modifier: Modifier = Modifier,
-    title: String? = null,
-    gridState: LazyGridState = rememberLazyGridState(),
-    asCards: Boolean = false,
-    revealed: Boolean = true,
-    onPlayAll: (() -> Unit)? = null
-) {
-    val progress by animateFloatAsState(
-        targetValue = if (revealed || keyPrefix == "quick_picks") 1f else 0f,
-        animationSpec = tween(durationMillis = REVEAL_FADE_MS, easing = RevealEasing),
-        label = "reveal_$keyPrefix"
-    )
-    val slidePx = with(LocalDensity.current) { REVEAL_SLIDE_DP.toPx() }
-    Column(
-        modifier = modifier.graphicsLayer {
-            alpha = progress
-            translationY = (1f - progress) * slidePx
-            compositingStrategy = CompositingStrategy.ModulateAlpha
-        }
-    ) {
-        val (colorPalette, typography, _, thumbnailShape) = LocalAppearance.current
-
-        if (title != null) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 24.dp, bottom = 8.dp)
-                    .padding(endPaddingValues)
-            ) {
-                BasicText(
-                    text = title,
-                    style = typography.m.semiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (onPlayAll != null) {
-                    SecondaryTextButton(
-                        text = stringResource(R.string.play),
-                        onClick = onPlayAll
-                    )
-                }
-            }
-        }
-
-        if (asCards) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(endPaddingValues)
-            ) {
-                itemsIndexed(
-                    items = songs,
-                    key = { _, song -> "${keyPrefix}_${song.id}" }
-                ) { index, song ->
-                    val isCurrent = playing && currentMediaId == song.id
-                    Column(
-                        modifier = Modifier
-                            .width(128.dp)
-                            .hapticCombinedClickable(
-                                onLongClick = { onSongLongClick(song) },
-                                onClick = { onSongClick(index) }
-                            )
-                    ) {
-                        AsyncImage(
-                            model = song.thumbnailUrl?.thumbnail(Dimensions.thumbnails.album.px),
-                            error = painterResource(id = R.drawable.ic_launcher_foreground),
-                            contentDescription = song.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(128.dp)
-                                .clip(thumbnailShape)
-                                .background(colorPalette.background1)
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        BasicText(
-                            text = song.title,
-                            style = typography.xs.semiBold.color(
-                                if (isCurrent) colorPalette.accent else colorPalette.text
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        song.artistsText?.takeIf { it.isNotBlank() }?.let { artists ->
-                            BasicText(
-                                text = artists,
-                                style = typography.xxs.secondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
-        } else {
-            val snapLayoutInfoProvider = rememberSnapLayoutInfo(
-                lazyGridState = gridState,
-                positionInLayout = { layoutSize, itemSize -> layoutSize * widthFactor / 2f - itemSize / 2f }
-            )
-            LazyHorizontalGrid(
-                state = gridState,
-                rows = GridCells.Fixed(4),
-                flingBehavior = rememberSnapFlingBehavior(snapLayoutInfoProvider),
-                contentPadding = endPaddingValues,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height((Dimensions.thumbnails.song + Dimensions.items.verticalPadding * 2) * 4)
-            ) {
-                itemsIndexed(
-                    items = songs,
-                    key = { _, song -> "${keyPrefix}_${song.id}" }
-                ) { index, song ->
-                    SongItem(
-                        song = song,
-                        thumbnailSize = Dimensions.thumbnails.song,
-                        enableSwipe = false,
-                        showDuration = false,
-                        isPlaying = playing && currentMediaId == song.id,
-                        modifier = Modifier
-                            .hapticCombinedClickable(
-                                onLongClick = { onSongLongClick(song) },
-                                onClick = { onSongClick(index) }
-                            )
-                            .width(itemWidth)
-                    )
+                    items = items.distinctBy(itemKey),
+                    key = { itemKey(it) }
+                ) { media ->
+                    itemContent(media)
                 }
             }
         }
     }
 }
-
-@Composable
-private fun RemoteSongsGrid(
-    songs: ImmutableList<Innertube.SongItem>,
-    keyPrefix: String,
-    widthFactor: Float,
-    itemWidth: Dp,
-    endPaddingValues: PaddingValues,
-    currentMediaId: String?,
-    playing: Boolean,
-    onSongClick: (Innertube.SongItem) -> Unit,
-    onSongLongClick: (Innertube.SongItem) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val gridState = rememberLazyGridState()
-    val snapLayoutInfoProvider = rememberSnapLayoutInfo(
-        lazyGridState = gridState,
-        positionInLayout = { layoutSize, itemSize -> layoutSize * widthFactor / 2f - itemSize / 2f }
-    )
-    LazyHorizontalGrid(
-        state = gridState,
-        rows = GridCells.Fixed(3),
-        flingBehavior = rememberSnapFlingBehavior(snapLayoutInfoProvider),
-        contentPadding = endPaddingValues,
-        modifier = modifier
-            .fillMaxWidth()
-            .height((Dimensions.thumbnails.song + Dimensions.items.verticalPadding * 2) * 3)
-    ) {
-        items(
-            items = songs,
-            key = { "${keyPrefix}_${it.key}" }
-        ) { song ->
-            SongItem(
-                song = song,
-                thumbnailSize = Dimensions.thumbnails.song,
-                enableSwipe = false,
-                showDuration = false,
-                isPlaying = playing && currentMediaId == song.key,
-                modifier = Modifier
-                    .width(itemWidth)
-                    .hapticCombinedClickable(
-                        onClick = { onSongClick(song) },
-                        onLongClick = { onSongLongClick(song) }
-                    )
-            )
-        }
-    }
-}
-
-@Composable
-private fun QuickPicksPlaceholder(
-    endPaddingValues: PaddingValues,
-    modifier: Modifier = Modifier
-) = ShimmerHost(modifier = modifier) {
-    val headerModifier = Modifier
-        .padding(horizontal = 16.dp)
-        .padding(top = 24.dp, bottom = 8.dp)
-        .padding(endPaddingValues)
-
-    repeat(4) {
-        SongItemPlaceholder(thumbnailSize = Dimensions.thumbnails.song)
-    }
-    TextPlaceholder(modifier = headerModifier)
-    Row {
-        repeat(2) {
-            AlbumItemPlaceholder(thumbnailSize = Dimensions.thumbnails.album, alternative = true)
-        }
-    }
-    TextPlaceholder(modifier = headerModifier)
-    Row {
-        repeat(2) {
-            ArtistItemPlaceholder(thumbnailSize = Dimensions.thumbnails.artist, alternative = true)
-        }
-    }
-    TextPlaceholder(modifier = headerModifier)
-    Row {
-        repeat(2) {
-            PlaylistItemPlaceholder(thumbnailSize = Dimensions.thumbnails.playlist, alternative = true)
-        }
-    }
-}
-
-@Composable
-fun MoodItem(
-    mood: Innertube.Mood.Item,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val typography = LocalAppearance.current.typography
-    val thumbnailShape = LocalAppearance.current.thumbnailShape
-    val color by remember { derivedStateOf { Color(mood.stripeColor) } }
-
-    ElevatedCard(
-        modifier = modifier.height(Dimensions.items.moodHeight),
-        shape = thumbnailShape,
-        colors = CardDefaults.elevatedCardColors(containerColor = color)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable { onClick() },
-            contentAlignment = Alignment.CenterStart
-        ) {
-            BasicText(
-                text = mood.title,
-                style = typography.xs.semiBold.color(
-                    if (color.luminance() >= 0.5f) Color.Black else Color.White
-                ),
-                modifier = Modifier.padding(start = 24.dp)
-            )
-        }
-    }
-}
-
-@Composable
-fun MoodItemPlaceholder(
-    width: Dp,
-    modifier: Modifier = Modifier
-) = Spacer(
-    modifier = modifier
-        .background(
-            color = LocalAppearance.current.colorPalette.shimmer,
-            shape = LocalAppearance.current.thumbnailShape
-        )
-        .size(
-            width = width,
-            height = Dimensions.items.moodHeight
-        )
-)

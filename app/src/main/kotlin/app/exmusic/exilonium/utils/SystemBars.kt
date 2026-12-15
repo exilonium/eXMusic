@@ -1,5 +1,6 @@
 package app.exmusic.exilonium.utils
 
+import android.annotation.SuppressLint
 import android.os.Build
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
@@ -9,6 +10,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import app.exmusic.compose.persist.findActivityNullable
 
+@SuppressLint("WrongConstant")
 @Composable
 fun FullScreenState(
     shown: Boolean,
