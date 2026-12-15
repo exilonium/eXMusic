@@ -1,0 +1,6 @@
+* NOTE: If you get an error while updating (or a "broken package" error), please back up your data in Settings, uninstall the app, and install this version fresh
+* Refreshed Home screen with personalized music sections, mood filters, faster loading, and a 3x3 Speed Dial grid on tablets
+* More lyrics sources, a new Lyrics Settings page, and redesigned song & lyrics menus
+* Listening History is now grouped by date, plus a new Shuffle button on the Songs tab
+* Subtle vibration feedback when dragging sliders and adjusting lyric timing or playback speed
+* Fixed the keyboard staying open after playing a song from search, plus other bug fixes
