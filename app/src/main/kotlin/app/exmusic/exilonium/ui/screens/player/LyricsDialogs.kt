@@ -486,6 +486,7 @@ fun PickLyricsDialog(
                             ?.firstOrNull { it.isNotBlank() }
                             .orEmpty()
                     }
+                    val sourceLabel = if (match.isWordSynced) "${match.source} • Word-sync" else match.source
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -497,11 +498,13 @@ fun PickLyricsDialog(
                             .padding(horizontal = 24.dp, vertical = 12.dp)
                     ) {
                         BasicText(
-                            text = if (match.isWordSynced) "${match.source} • Word-sync" else match.source,
-                            style = typography.xs.medium
+                            text = preview.ifBlank { sourceLabel },
+                            style = typography.xs.medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         if (preview.isNotBlank()) BasicText(
-                            text = preview,
+                            text = sourceLabel,
                             style = typography.xxs.secondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -538,7 +541,7 @@ fun PickLyricsDialog(
                             overflow = TextOverflow.Ellipsis
                         )
                         BasicText(
-                            text = "${track.artistName} • $durationLabel",
+                            text = "${LyricsSource.LRCLIB.label} • ${track.artistName} • $durationLabel",
                             style = typography.xxs.secondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
