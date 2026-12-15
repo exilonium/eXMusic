@@ -14,6 +14,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.TextFieldValue
 import app.exmusic.compose.persist.persistList
 import app.exmusic.core.ui.Dimensions
@@ -44,6 +46,8 @@ fun LocalSongSearch(
 ) {
     val binder = LocalPlayerServiceBinder.current
     val menuState = LocalMenuState.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     var items by persistList<Song>("search/local/songs")
 
@@ -78,6 +82,8 @@ fun LocalSongSearch(
                     modifier = Modifier
                         .hapticCombinedClickable(
                             onLongClick = {
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
                                 menuState.display {
                                     InHistoryMediaItemMenu(
                                         song = song,
@@ -86,6 +92,8 @@ fun LocalSongSearch(
                                 }
                             },
                             onClick = {
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
                                 val mediaItem = song.asMediaItem
                                 binder?.stopRadio()
                                 binder?.player?.forcePlay(mediaItem)

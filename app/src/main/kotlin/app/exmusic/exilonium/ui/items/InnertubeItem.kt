@@ -11,6 +11,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.unit.Dp
 import androidx.media3.common.MediaItem
@@ -50,6 +52,8 @@ fun InnertubeItem(
 ) {
     val binder = LocalPlayerServiceBinder.current
     val menuState = LocalMenuState.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     @Composable
     fun playable(
@@ -57,6 +61,8 @@ fun InnertubeItem(
         endpoint: () -> NavigationEndpoint.Endpoint.Watch?
     ) = modifier.hapticCombinedClickable(
         onLongClick = {
+            focusManager.clearFocus()
+            keyboardController?.hide()
             menuState.display {
                 NonQueuedMediaItemMenu(
                     onDismiss = menuState::hide,
@@ -65,6 +71,8 @@ fun InnertubeItem(
             }
         },
         onClick = {
+            focusManager.clearFocus()
+            keyboardController?.hide()
             binder?.stopRadio()
             binder?.player?.forcePlay(mediaItem())
             binder?.setupRadio(endpoint())
