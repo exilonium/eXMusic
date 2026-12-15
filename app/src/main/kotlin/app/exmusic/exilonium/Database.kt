@@ -773,7 +773,7 @@ interface DatabaseAccessor {
         ) forgotten
         JOIN Song ON Song.id = forgotten.songId
         WHERE forgotten.oldPlayTime > 0 AND
-            forgotten.recentPlayTime = 0 AND
+            forgotten.recentPlayTime * 5 < forgotten.oldPlayTime AND
             Song.id NOT LIKE '$LOCAL_KEY_PREFIX%' AND
             Song.blacklisted = 0
         ORDER BY forgotten.oldPlayTime DESC

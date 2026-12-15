@@ -43,9 +43,14 @@ import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
@@ -135,6 +140,7 @@ import app.exmusic.providers.innertube.requests.artistPage
 import app.exmusic.providers.innertube.requests.chartsPage
 import app.exmusic.providers.innertube.requests.discoverPage
 import app.exmusic.providers.innertube.requests.homePage
+import app.exmusic.providers.innertube.requests.playlistPage
 import app.exmusic.providers.innertube.requests.relatedPage
 import coil3.compose.AsyncImage
 import kotlinx.collections.immutable.ImmutableList
@@ -205,7 +211,7 @@ fun QuickPicks(
     onBrowsePlaylistClick: (String) -> Unit,
     onSearchClick: () -> Unit
 ) {
-    val (colorPalette, typography) = LocalAppearance.current
+    val (colorPalette, typography, _, thumbnailShape) = LocalAppearance.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val binder = LocalPlayerServiceBinder.current
@@ -225,13 +231,16 @@ fun QuickPicks(
     var discoverPage by persist<Result<Innertube.DiscoverPage>>("home/discovery")
     var failed by persist("home/quickPicksFailed", false)
     var settled by persist("home/quickPicksSettled", false)
+    var hasLoadedSession by persist("home/hasLoadedSession", false)
     var removedSongIds by rememberSaveable { mutableStateOf(emptySet<String>()) }
     var refreshNonce by rememberSaveable { mutableIntStateOf(0) }
     var handledRefreshNonce by rememberSaveable { mutableIntStateOf(0) }
+    var appliedRefreshNonce by rememberSaveable { mutableIntStateOf(0) }
     var refreshGeneration by remember { mutableLongStateOf(0L) }
     var refreshing by remember { mutableStateOf(false) }
     var selectedChip by remember { mutableStateOf<Innertube.FeedPage.Chip?>(null) }
     var previousFeedPage by remember { mutableStateOf<Innertube.FeedPage?>(null) }
+    var loadingChip by remember { mutableStateOf(false) }
 
     LaunchedEffect(refreshNonce) {
         val isRefresh = refreshNonce > handledRefreshNonce
@@ -240,6 +249,7 @@ fun QuickPicks(
             refreshing = true
             selectedChip = null
             previousFeedPage = null
+            loadingChip = false
         }
         val activeGeneration = ++refreshGeneration
 
@@ -274,30 +284,25 @@ fun QuickPicks(
 
                 val seedItem = seedSong.asMediaItem
                 val known = runCatching { Database.relatedSongsCount(seedItem.mediaId) }.getOrDefault(0)
-                val needsRelated = isRefresh || known == 0 || seedChanged || relatedPage == null ||
+                val shouldFetch = isRefresh || !hasLoadedSession
+                val needsRelated = shouldFetch || known == 0 || seedChanged || relatedPage == null ||
                     relatedPage!!.isEmpty
-                val needsPersonalized = isRefresh || personalizedPage == null || personalizedPage!!.sections.isEmpty()
-                val needsFeed = isRefresh || feedPage == null || feedPage!!.sections.isEmpty()
-                val needsDiscover = isRefresh || discoverPage?.isSuccess != true
-                val needsCharts = isRefresh || chartsPage == null || chartsPage!!.sections.isEmpty()
+                val needsPersonalized = shouldFetch || personalizedPage == null ||
+                    personalizedPage!!.sections.isEmpty()
+                val needsFeed = shouldFetch || feedPage == null || feedPage!!.sections.isEmpty()
+                val needsDiscover = shouldFetch || discoverPage?.isSuccess != true
+                val needsCharts = shouldFetch || chartsPage == null || chartsPage!!.sections.isEmpty()
+
+                var nextRelated: Innertube.RelatedPage? = null
+                var nextPersonalized: Innertube.FeedPage? = null
+                var nextFeed: Innertube.FeedPage? = null
+                var nextDiscover: Result<Innertube.DiscoverPage>? = null
+                var nextCharts: Innertube.FeedPage? = null
 
                 coroutineScope {
-                    if (needsRelated) {
-                        launch {
-                            val result = storeRelatedPage(seedItem)?.getOrNull()
-                            if (activeGeneration != refreshGeneration) return@launch
-                            if (result != null && !result.isEmpty) {
-                                relatedPage = result
-                                DataPreferences.cachedQuickPicks = result
-                                failed = false
-                            } else {
-                                failed = relatedPage == null
-                            }
-                        }
-                    }
-
-                    if (needsPersonalized) {
-                        launch {
+                    val relatedDeferred = if (needsRelated) async { storeRelatedPage(seedItem)?.getOrNull() } else null
+                    val personalizedDeferred = if (needsPersonalized) {
+                        async {
                             val songSeeds = (Database.trending(limit = 10).first() +
                                 Database.history(size = 10).first())
                                 .filter { it.id != seedSong.id && !it.id.startsWith("local:") }
@@ -307,7 +312,7 @@ fun QuickPicks(
                             val artistSeeds = Database.topArtists(limit = 6).first()
                                 .let { if (isRefresh) it.shuffled() else it }
                                 .take(2)
-                            if (songSeeds.isEmpty() && artistSeeds.isEmpty()) return@launch
+                            if (songSeeds.isEmpty() && artistSeeds.isEmpty()) return@async null
                             val becauseLabel = context.getString(R.string.because_you_like)
                             fun shelf(title: String?, vararg groups: List<Innertube.Item>?): Innertube.FeedPage.Shelf? {
                                 val items = groups.flatMap { it.orEmpty() }.distinctBy { it.key }
@@ -323,49 +328,59 @@ fun QuickPicks(
                                 },
                                 artistSeeds.map { a ->
                                     async {
-                                        Innertube.artistPage(BrowseBody(browseId = a.id))?.getOrNull()
-                                            ?.let { shelf(a.name, it.albums, it.singles, it.songs) }
+                                        val page = Innertube.artistPage(BrowseBody(browseId = a.id))?.getOrNull()
+                                            ?: return@async null
+                                        val songs = page.songsEndpoint?.let { ep ->
+                                            ep.browseId?.let { id ->
+                                                Innertube.playlistPage(
+                                                    BrowseBody(browseId = id, params = ep.params)
+                                                )?.getOrNull()?.songsPage?.items?.take(QUICK_PICKS_SIZE)
+                                            }
+                                        }.takeUnless { it.isNullOrEmpty() } ?: page.songs
+                                        shelf(a.name, page.albums, page.singles, songs)
                                     }
                                 }
                             ).flatten().awaitAll().filterNotNull()
-                            if (activeGeneration == refreshGeneration && shelves.isNotEmpty()) {
-                                val page = Innertube.FeedPage(sections = shelves, continuation = null)
-                                personalizedPage = page
-                                HomeFeedCache.save(context, HomeFeedCache.PERSONALIZED, page)
-                            }
+                            if (shelves.isEmpty()) null
+                            else Innertube.FeedPage(sections = shelves, continuation = null)
                         }
-                    }
+                    } else null
+                    val feedDeferred = if (needsFeed) async { Innertube.homePage()?.getOrNull() } else null
+                    val discoverDeferred = if (needsDiscover) async { Innertube.discoverPage() } else null
+                    val chartsDeferred = if (needsCharts) async { Innertube.chartsPage()?.getOrNull() } else null
 
-                    if (needsFeed) {
-                        launch {
-                            Innertube.homePage()?.getOrNull()?.let { page ->
-                                if (activeGeneration != refreshGeneration) return@launch
-                                if (page.sections.isNotEmpty()) {
-                                    feedPage = page
-                                    HomeFeedCache.save(context, HomeFeedCache.FEED, page)
-                                }
-                            }
-                        }
-                    }
+                    nextRelated = relatedDeferred?.await()
+                    nextPersonalized = personalizedDeferred?.await()
+                    nextFeed = feedDeferred?.await()
+                    nextDiscover = discoverDeferred?.await()
+                    nextCharts = chartsDeferred?.await()
+                }
 
-                    if (needsDiscover) {
-                        launch {
-                            val result = Innertube.discoverPage()
-                            if (activeGeneration == refreshGeneration) discoverPage = result
+                if (activeGeneration == refreshGeneration) {
+                    if (needsRelated) {
+                        if (nextRelated != null && !nextRelated.isEmpty) {
+                            relatedPage = nextRelated
+                            DataPreferences.cachedQuickPicks = nextRelated
+                            failed = false
+                        } else {
+                            failed = relatedPage == null
                         }
                     }
-
-                    if (needsCharts) {
-                        launch {
-                            Innertube.chartsPage()?.getOrNull()?.let { page ->
-                                if (activeGeneration != refreshGeneration) return@launch
-                                if (page.sections.isNotEmpty()) {
-                                    chartsPage = page
-                                    HomeFeedCache.save(context, HomeFeedCache.CHARTS, page)
-                                }
-                            }
-                        }
+                    nextPersonalized?.let { page ->
+                        personalizedPage = page
+                        HomeFeedCache.save(context, HomeFeedCache.PERSONALIZED, page)
                     }
+                    nextFeed?.takeIf { it.sections.isNotEmpty() }?.let { page ->
+                        feedPage = page
+                        HomeFeedCache.save(context, HomeFeedCache.FEED, page)
+                    }
+                    nextDiscover?.let { discoverPage = it }
+                    nextCharts?.takeIf { it.sections.isNotEmpty() }?.let { page ->
+                        chartsPage = page
+                        HomeFeedCache.save(context, HomeFeedCache.CHARTS, page)
+                    }
+                    appliedRefreshNonce = refreshNonce
+                    hasLoadedSession = true
                 }
             } finally {
                 if (activeGeneration == refreshGeneration) {
@@ -453,10 +468,16 @@ fun QuickPicks(
         val widthFactor = if (isLandscape && maxWidth * 0.475f >= 320.dp) 0.475f else 0.75f
         val itemWidth = maxWidth * widthFactor
 
-        val songs = remember(picks, relatedPage, AppearancePreferences.hideExplicit, removedSongIds, refreshNonce) {
+        val songs = remember(
+            picks,
+            relatedPage,
+            AppearancePreferences.hideExplicit,
+            removedSongIds,
+            appliedRefreshNonce
+        ) {
             val local = picks.orEmpty()
                 .filterNot { it.id in removedSongIds }
-                .let { if (refreshNonce > 0) it.shuffled(kotlin.random.Random(refreshNonce)) else it }
+                .let { if (appliedRefreshNonce > 0) it.shuffled(kotlin.random.Random(appliedRefreshNonce)) else it }
             val remote = relatedPage?.songs.orEmpty()
                 .map { it.asSong() }
                 .filterNot { AppearancePreferences.hideExplicit && it.explicit }
@@ -464,7 +485,7 @@ fun QuickPicks(
 
             if (local.isEmpty()) {
                 remote.take(QUICK_PICKS_SIZE)
-            } else if (refreshNonce > 0 && remote.isNotEmpty()) {
+            } else if (appliedRefreshNonce > 0 && remote.isNotEmpty()) {
                 val remoteHead = remote.take(QUICK_PICKS_SIZE / 2)
                 val remoteIds = remoteHead.map { it.id }.toSet()
                 (remoteHead + local.filterNot { it.id in remoteIds }).take(QUICK_PICKS_SIZE)
@@ -474,17 +495,17 @@ fun QuickPicks(
             }
         }
 
-        val speedDialSongs = remember(trendingSongs, songs, refreshNonce) {
+        val speedDialSongs = remember(trendingSongs, songs, appliedRefreshNonce) {
             (trendingSongs.orEmpty() + songs)
                 .filterNot { AppearancePreferences.hideExplicit && it.explicit }
                 .filterNot { it.id in removedSongIds }
                 .distinctBy { it.id }
-                .let { if (refreshNonce > 0) it.shuffled(kotlin.random.Random(refreshNonce + 1)) else it }
+                .let { if (appliedRefreshNonce > 0) it.shuffled(kotlin.random.Random(appliedRefreshNonce + 1)) else it }
                 .take(SPEED_DIAL_SIZE)
                 .toImmutableList()
         }
 
-        LaunchedEffect(refreshNonce) {
+        LaunchedEffect(appliedRefreshNonce) {
             if (songs.isNotEmpty()) quickPicksLazyGridState.scrollToItem(0)
         }
 
@@ -869,48 +890,72 @@ fun QuickPicks(
 
                     if (feedChips.isNotEmpty()) {
                         item(key = "feed_chips", contentType = "chips") {
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(endPaddingValues)
-                            ) {
-                                items(
-                                    items = feedChips,
-                                    key = { it.title }
-                                ) { chip ->
-                                    val isSelected = selectedChip?.title == chip.title
-                                    FilterChip(
-                                        selected = isSelected,
-                                        onClick = {
-                                            haptic.performTickHaptic()
-                                            if (isSelected) {
-                                                selectedChip = null
-                                                previousFeedPage?.let { feedPage = it }
-                                                previousFeedPage = null
-                                            } else {
-                                                if (selectedChip == null) previousFeedPage = feedPage
-                                                selectedChip = chip
-                                                val chipsToKeep = previousFeedPage?.chips ?: feedChips
-                                                scope.launch {
-                                                    val filtered = withContext(Dispatchers.IO) {
-                                                        Innertube.homePage(params = chip.params)?.getOrNull()
-                                                    }
-                                                    if (filtered != null && selectedChip?.title == chip.title) {
-                                                        feedPage = filtered.copy(chips = chipsToKeep)
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(endPaddingValues)
+                                ) {
+                                    items(
+                                        items = feedChips,
+                                        key = { it.title }
+                                    ) { chip ->
+                                        val isSelected = selectedChip?.title == chip.title
+                                        FilterChip(
+                                            selected = isSelected,
+                                            onClick = {
+                                                haptic.performTickHaptic()
+                                                if (isSelected) {
+                                                    selectedChip = null
+                                                    loadingChip = false
+                                                    previousFeedPage?.let { feedPage = it }
+                                                    previousFeedPage = null
+                                                } else {
+                                                    if (selectedChip == null) previousFeedPage = feedPage
+                                                    selectedChip = chip
+                                                    loadingChip = true
+                                                    val chipsToKeep = previousFeedPage?.chips ?: feedChips
+                                                    scope.launch {
+                                                        try {
+                                                            val filtered = withContext(Dispatchers.IO) {
+                                                                Innertube.homePage(params = chip.params)?.getOrNull()
+                                                            }
+                                                            if (filtered != null && selectedChip?.title == chip.title) {
+                                                                feedPage = filtered.copy(chips = chipsToKeep)
+                                                            }
+                                                        } finally {
+                                                            if (selectedChip?.title == chip.title) loadingChip = false
+                                                        }
                                                     }
                                                 }
-                                            }
-                                        },
-                                        label = { BasicText(text = chip.title, style = typography.xs) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            containerColor = colorPalette.background1,
-                                            labelColor = colorPalette.text,
-                                            selectedContainerColor = colorPalette.accent,
-                                            selectedLabelColor = colorPalette.onAccent
-                                        ),
-                                        border = null
+                                            },
+                                            label = { BasicText(text = chip.title, style = typography.xs) },
+                                            shape = thumbnailShape,
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                containerColor = colorPalette.background1,
+                                                labelColor = colorPalette.text,
+                                                selectedContainerColor = colorPalette.accent,
+                                                selectedLabelColor = colorPalette.onAccent
+                                            ),
+                                            border = FilterChipDefaults.filterChipBorder(
+                                                enabled = true,
+                                                selected = isSelected,
+                                                borderColor = colorPalette.textDisabled.copy(alpha = 0.25f)
+                                            )
+                                        )
+                                    }
+                                }
+                                if (loadingChip) {
+                                    LinearProgressIndicator(
+                                        color = colorPalette.accent,
+                                        trackColor = colorPalette.background1,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                                            .padding(endPaddingValues)
+                                            .height(2.dp)
                                     )
                                 }
                             }
@@ -976,19 +1021,37 @@ fun QuickPicks(
                         onSongLongClick = ::showRemoteSongMenu
                     )
 
-                    if (!hasAnyContent) {
-                        item(key = "empty_state", contentType = "empty") {
+                    if (loadingMoreHome) {
+                        item(key = "loading_more", contentType = "loading") {
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(all = 16.dp)
+                                    .padding(vertical = 16.dp)
+                            ) {
+                                ContainedLoadingIndicator(
+                                    containerColor = colorPalette.background2,
+                                    indicatorColor = colorPalette.accent
+                                )
+                            }
+                        }
+                    }
+
+                    if (!hasAnyContent) {
+                        item(key = "empty_state", contentType = "empty") {
+                            Surface(
+                                shape = thumbnailShape,
+                                color = colorPalette.background1,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 24.dp)
                             ) {
                                 BasicText(
                                     text = stringResource(
                                         if (failed) R.string.error_message else R.string.quick_picks_nothing_yet
                                     ),
-                                    style = typography.s.secondary.center
+                                    style = typography.s.secondary.center,
+                                    modifier = Modifier.padding(all = 24.dp)
                                 )
                             }
                         }
@@ -1033,11 +1096,21 @@ private fun SpeedDialSection(
             text = stringResource(R.string.speed_dial),
             style = typography.m.semiBold
         )
-        HeaderIconButton(
+        FilledTonalIconButton(
             onClick = onRandomClick,
-            icon = R.drawable.dice,
-            color = colorPalette.textSecondary
-        )
+            shape = thumbnailShape,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = colorPalette.background1,
+                contentColor = colorPalette.textSecondary
+            ),
+            modifier = Modifier.size(36.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.dice),
+                contentDescription = stringResource(R.string.shuffle),
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 
     HorizontalPager(
@@ -1069,56 +1142,106 @@ private fun SpeedDialSection(
                         } else {
                             val globalIndex = pageIndex * SPEED_DIAL_PAGE_SIZE + itemOffset
                             val isCurrent = playing && currentMediaId == song.id
-                            Box(
+                            ElevatedCard(
+                                shape = thumbnailShape,
+                                colors = CardDefaults.elevatedCardColors(
+                                    containerColor = colorPalette.background1
+                                ),
                                 modifier = Modifier
                                     .weight(1f)
                                     .aspectRatio(1f)
-                                    .clip(thumbnailShape)
-                                    .background(colorPalette.background1)
-                                    .hapticCombinedClickable(
-                                        onClick = { onPlayAtIndex(globalIndex) },
-                                        onLongClick = { onLongClickSong(song) }
-                                    )
                             ) {
-                                AsyncImage(
-                                    model = song.thumbnailUrl?.thumbnail(Dimensions.thumbnails.album.px),
-                                    error = painterResource(id = R.drawable.ic_launcher_foreground),
-                                    contentDescription = song.title,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .background(
-                                            Brush.verticalGradient(
-                                                listOf(
-                                                    if (isCurrent) {
-                                                        Color.Black.copy(alpha = 0.45f)
-                                                    } else {
-                                                        Color.Transparent
-                                                    },
-                                                    Color.Black.copy(alpha = if (isCurrent) 0.65f else 0.55f),
-                                                    Color.Black.copy(alpha = 0.9f)
+                                        .hapticCombinedClickable(
+                                            onClick = { onPlayAtIndex(globalIndex) },
+                                            onLongClick = { onLongClickSong(song) }
+                                        )
+                                ) {
+                                    AsyncImage(
+                                        model = song.thumbnailUrl?.thumbnail(Dimensions.thumbnails.album.px),
+                                        error = painterResource(id = R.drawable.ic_launcher_foreground),
+                                        contentDescription = song.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    listOf(
+                                                        if (isCurrent) {
+                                                            Color.Black.copy(alpha = 0.45f)
+                                                        } else {
+                                                            Color.Transparent
+                                                        },
+                                                        Color.Black.copy(alpha = if (isCurrent) 0.65f else 0.55f),
+                                                        Color.Black.copy(alpha = 0.9f)
+                                                    )
                                                 )
                                             )
+                                    )
+                                    if (isCurrent) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(8.dp)
+                                                .size(8.dp)
+                                                .clip(thumbnailShape)
+                                                .background(colorPalette.accent)
                                         )
-                                )
-                                BasicText(
-                                    text = song.title,
-                                    style = typography.xxs.semiBold.color(
-                                        if (isCurrent) colorPalette.accent else Color.White
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .align(Alignment.BottomStart)
-                                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                                )
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomStart)
+                                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                                    ) {
+                                        BasicText(
+                                            text = song.title,
+                                            style = typography.xxs.semiBold.color(
+                                                if (isCurrent) colorPalette.accent else Color.White
+                                            ),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        song.artistsText?.takeIf { it.isNotBlank() }?.let { artists ->
+                                            BasicText(
+                                                text = artists,
+                                                style = typography.xxs.color(Color.White.copy(alpha = 0.72f)),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+
+    if (pages.size > 1) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp)
+                .padding(endPaddingValues)
+        ) {
+            repeat(pages.size) { index ->
+                val active = pagerState.currentPage == index
+                Box(
+                    modifier = Modifier
+                        .size(width = if (active) 16.dp else 6.dp, height = 6.dp)
+                        .clip(thumbnailShape)
+                        .background(
+                            if (active) colorPalette.accent else colorPalette.textDisabled.copy(alpha = 0.35f)
+                        )
+                )
             }
         }
     }
@@ -1145,9 +1268,7 @@ private fun FeedShelfSection(
         shelf.items.filterIsInstance<Innertube.SongItem>().distinctBy(Innertube.SongItem::key)
     }
     val distinctItems = remember(shelf.items) { shelf.items.distinctBy { it.key } }
-    val isSongsOnly = remember(shelf.items) {
-        shelf.items.isNotEmpty() && shelf.items.all { it is Innertube.SongItem }
-    }
+    val nonSongItems = remember(distinctItems) { distinctItems.filterNot { it is Innertube.SongItem } }
     val headerModifier = Modifier
         .padding(horizontal = 16.dp)
         .padding(top = 24.dp, bottom = 8.dp)
@@ -1161,8 +1282,8 @@ private fun FeedShelfSection(
         Column(modifier = Modifier.weight(1f)) {
             shelf.strapline?.takeIf { it.isNotBlank() }?.let { strapline ->
                 BasicText(
-                    text = strapline,
-                    style = typography.xxs.secondary,
+                    text = strapline.uppercase(),
+                    style = typography.xxs.semiBold.secondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1185,39 +1306,13 @@ private fun FeedShelfSection(
         }
     }
 
-    if (isSongsOnly) {
-        RemoteSongsGrid(
-            songs = shelfSongs.toImmutableList(),
-            keyPrefix = shelf.title.orEmpty(),
-            widthFactor = widthFactor,
-            itemWidth = itemWidth,
-            endPaddingValues = endPaddingValues,
-            currentMediaId = currentMediaId,
-            playing = playing,
-            onSongClick = onSongClick,
-            onSongLongClick = onSongLongClick
-        )
-    } else {
+    if (nonSongItems.isNotEmpty()) {
         LazyRow(contentPadding = endPaddingValues) {
             items(
-                items = distinctItems,
+                items = nonSongItems,
                 key = { "${shelf.title}_${it.key}" }
             ) { item ->
                 when (item) {
-                    is Innertube.SongItem -> SongItem(
-                        song = item,
-                        thumbnailSize = Dimensions.thumbnails.song,
-                        enableSwipe = false,
-                        showDuration = false,
-                        isPlaying = playing && currentMediaId == item.key,
-                        modifier = Modifier
-                            .width(itemWidth)
-                            .hapticCombinedClickable(
-                                onClick = { onSongClick(item) },
-                                onLongClick = { onSongLongClick(item) }
-                            )
-                    )
-
                     is Innertube.AlbumItem -> AlbumItem(
                         album = item,
                         thumbnailSize = Dimensions.thumbnails.album,
@@ -1239,11 +1334,26 @@ private fun FeedShelfSection(
                         modifier = Modifier.clickable { onPlaylistClick(item) }
                     )
 
+                    is Innertube.SongItem,
                     is Innertube.VideoItem,
                     is Innertube.Mood.Item -> Unit
                 }
             }
         }
+    }
+
+    if (shelfSongs.isNotEmpty()) {
+        RemoteSongsGrid(
+            songs = shelfSongs.toImmutableList(),
+            keyPrefix = shelf.title.orEmpty(),
+            widthFactor = widthFactor,
+            itemWidth = itemWidth,
+            endPaddingValues = endPaddingValues,
+            currentMediaId = currentMediaId,
+            playing = playing,
+            onSongClick = onSongClick,
+            onSongLongClick = onSongLongClick
+        )
     }
 }
 
