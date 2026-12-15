@@ -235,7 +235,8 @@ fun QuickPicks(
     var removedSongIds by rememberSaveable { mutableStateOf(emptySet<String>()) }
     var refreshNonce by rememberSaveable { mutableIntStateOf(0) }
     var handledRefreshNonce by rememberSaveable { mutableIntStateOf(0) }
-    var appliedRefreshNonce by rememberSaveable { mutableIntStateOf(0) }
+    val initialSessionSeed = remember { kotlin.random.Random.nextInt(1, Int.MAX_VALUE) }
+    var sessionSeed by persist("home/sessionSeed", initialSessionSeed)
     var refreshGeneration by remember { mutableLongStateOf(0L) }
     var refreshing by remember { mutableStateOf(false) }
     var selectedChip by remember { mutableStateOf<Innertube.FeedPage.Chip?>(null) }
@@ -379,7 +380,7 @@ fun QuickPicks(
                         chartsPage = page
                         HomeFeedCache.save(context, HomeFeedCache.CHARTS, page)
                     }
-                    appliedRefreshNonce = refreshNonce
+                    sessionSeed = if (isRefresh) kotlin.random.Random.nextInt(1, Int.MAX_VALUE) else sessionSeed
                     hasLoadedSession = true
                 }
             } finally {
@@ -397,9 +398,7 @@ fun QuickPicks(
             Database.quickPicks(),
             Database.forgottenFavorites(limit = QUICK_PICKS_SIZE)
         ) { related, forgotten -> (related + forgotten).distinctBy { it.id } }.collect { songs ->
-            picks = songs
-                .filterNot { AppearancePreferences.hideExplicit && it.explicit }
-                .take(QUICK_PICKS_SIZE)
+            picks = songs.filterNot { AppearancePreferences.hideExplicit && it.explicit }
         }
     }
 
@@ -473,11 +472,11 @@ fun QuickPicks(
             relatedPage,
             AppearancePreferences.hideExplicit,
             removedSongIds,
-            appliedRefreshNonce
+            sessionSeed
         ) {
             val local = picks.orEmpty()
                 .filterNot { it.id in removedSongIds }
-                .let { if (appliedRefreshNonce > 0) it.shuffled(kotlin.random.Random(appliedRefreshNonce)) else it }
+                .shuffled(kotlin.random.Random(sessionSeed))
             val remote = relatedPage?.songs.orEmpty()
                 .map { it.asSong() }
                 .filterNot { AppearancePreferences.hideExplicit && it.explicit }
@@ -485,27 +484,26 @@ fun QuickPicks(
 
             if (local.isEmpty()) {
                 remote.take(QUICK_PICKS_SIZE)
-            } else if (appliedRefreshNonce > 0 && remote.isNotEmpty()) {
+            } else if (remote.isNotEmpty()) {
                 val remoteHead = remote.take(QUICK_PICKS_SIZE / 2)
                 val remoteIds = remoteHead.map { it.id }.toSet()
                 (remoteHead + local.filterNot { it.id in remoteIds }).take(QUICK_PICKS_SIZE)
             } else {
-                val localIds = local.map { it.id }.toSet()
-                (local + remote.filterNot { it.id in localIds }).take(QUICK_PICKS_SIZE)
+                local.take(QUICK_PICKS_SIZE)
             }
         }
 
-        val speedDialSongs = remember(trendingSongs, songs, appliedRefreshNonce) {
+        val speedDialSongs = remember(trendingSongs, songs, sessionSeed) {
             (trendingSongs.orEmpty() + songs)
                 .filterNot { AppearancePreferences.hideExplicit && it.explicit }
                 .filterNot { it.id in removedSongIds }
                 .distinctBy { it.id }
-                .let { if (appliedRefreshNonce > 0) it.shuffled(kotlin.random.Random(appliedRefreshNonce + 1)) else it }
+                .shuffled(kotlin.random.Random(sessionSeed + 1))
                 .take(SPEED_DIAL_SIZE)
                 .toImmutableList()
         }
 
-        LaunchedEffect(appliedRefreshNonce) {
+        LaunchedEffect(sessionSeed) {
             if (songs.isNotEmpty()) quickPicksLazyGridState.scrollToItem(0)
         }
 
