@@ -162,20 +162,6 @@ fun AppearanceSettings() = with(AppearancePreferences) {
             )
 
             SwitchSettingsEntry(
-                title = stringResource(R.string.lyrics_keep_screen_awake),
-                text = stringResource(R.string.lyrics_keep_screen_awake_description),
-                isChecked = PlayerPreferences.lyricsKeepScreenAwake,
-                onCheckedChange = { PlayerPreferences.lyricsKeepScreenAwake = it }
-            )
-
-            SwitchSettingsEntry(
-                title = stringResource(R.string.lyrics_show_system_bars),
-                text = stringResource(R.string.lyrics_show_system_bars_description),
-                isChecked = PlayerPreferences.lyricsShowSystemBars,
-                onCheckedChange = { PlayerPreferences.lyricsShowSystemBars = it }
-            )
-
-            SwitchSettingsEntry(
                 title = stringResource(R.string.pip),
                 text = stringResource(R.string.pip_description),
                 isChecked = autoPip,
