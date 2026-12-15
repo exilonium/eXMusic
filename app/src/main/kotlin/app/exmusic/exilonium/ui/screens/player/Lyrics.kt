@@ -212,7 +212,7 @@ fun Lyrics(
     var lyrics by remember { mutableStateOf<Lyrics?>(null) }
 
     val showSynchronizedLyrics = remember(shouldShowSynchronizedLyrics, lyrics) {
-        shouldShowSynchronizedLyrics && !lyrics?.synced.isNullOrBlank()
+        shouldShowSynchronizedLyrics && (lyrics == null || !lyrics?.synced.isNullOrBlank())
     }
 
     var editing by remember(mediaId, shouldShowSynchronizedLyrics) { mutableStateOf(false) }
