@@ -5,6 +5,7 @@
     ],
     "automerge": true,
     "automergeType": "branch",
+    "rebaseWhen": "conflicted",
     "ignorePaths": [
         ".forgejo/**"
     ]
