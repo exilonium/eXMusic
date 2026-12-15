@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -87,8 +88,9 @@ import coil3.compose.AsyncImage
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 
-private const val SPEED_DIAL_PAGE_SIZE = 4
-private const val SPEED_DIAL_COLUMNS = 2
+private val SPEED_DIAL_THREE_COL_MIN_WIDTH = 420.dp
+private const val SPEED_DIAL_DEFAULT_COLUMNS = 2
+private const val SPEED_DIAL_TABLET_COLUMNS = 3
 private const val REVEAL_FADE_MS = 420
 private val REVEAL_SLIDE_DP = 20.dp
 private val RevealEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
@@ -119,12 +121,18 @@ internal fun SpeedDialSection(
     onLongClickSong: (Song) -> Unit,
     modifier: Modifier = Modifier,
     revealed: Boolean = true
-) {
-    Column(modifier = modifier.revealOnAppear(revealed, "reveal_speed_dial")) {
-        val (colorPalette, typography, _, thumbnailShape) = LocalAppearance.current
-        val pages = remember(songs) { songs.chunked(SPEED_DIAL_PAGE_SIZE) }
-        val pagerState = rememberPagerState { pages.size }
+) = BoxWithConstraints(modifier = modifier.revealOnAppear(revealed, "reveal_speed_dial")) {
+    val (colorPalette, typography, _, thumbnailShape) = LocalAppearance.current
+    val gridSize = if (maxWidth >= SPEED_DIAL_THREE_COL_MIN_WIDTH) {
+        SPEED_DIAL_TABLET_COLUMNS
+    } else {
+        SPEED_DIAL_DEFAULT_COLUMNS
+    }
+    val pageSize = gridSize * gridSize
+    val pages = remember(songs, pageSize) { songs.chunked(pageSize) }
+    val pagerState = rememberPagerState { pages.size }
 
+    Column {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -166,14 +174,14 @@ internal fun SpeedDialSection(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                for (rowIndex in 0 until SPEED_DIAL_COLUMNS) {
-                    val start = rowIndex * SPEED_DIAL_COLUMNS
+                for (row in 0 until gridSize) {
+                    val rowStart = row * gridSize
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        for (colIndex in 0 until SPEED_DIAL_COLUMNS) {
-                            val itemOffset = start + colIndex
+                        for (col in 0 until gridSize) {
+                            val itemOffset = rowStart + col
                             val song = pageSongs.getOrNull(itemOffset)
                             if (song == null) {
                                 Spacer(
@@ -182,7 +190,7 @@ internal fun SpeedDialSection(
                                         .aspectRatio(1f)
                                 )
                             } else {
-                                val globalIndex = pageIndex * SPEED_DIAL_PAGE_SIZE + itemOffset
+                                val globalIndex = pageIndex * pageSize + itemOffset
                                 val isCurrent = playing && currentMediaId == song.id
                                 ElevatedCard(
                                     shape = thumbnailShape,
