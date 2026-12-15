@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import app.exmusic.exilonium.GlobalPreferencesHolder
 import app.exmusic.exilonium.R
+import app.exmusic.exilonium.utils.LyricsSource
 
 object PlayerPreferences : GlobalPreferencesHolder() {
     val isInvincibilityEnabledProperty = boolean(false)
@@ -50,6 +51,10 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var showRemaining by boolean(false)
     var lyricsKeepScreenAwake by boolean(false)
     var lyricsShowSystemBars by boolean(true)
+    var lyricsBlur by boolean(true)
+    var lyricsSourceOrder by string(LyricsSource.defaultOrderString)
+    var disabledLyricsSources by string("")
+    var prioritizeWordSyncedLyrics by boolean(true)
 
     var skipOnError by boolean(true)
     var handleAudioFocus by boolean(true)

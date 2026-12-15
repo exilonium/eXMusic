@@ -23,6 +23,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.runtime.Composable
@@ -35,6 +38,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -47,19 +51,29 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.exmusic.compose.reordering.animateItemPlacement
+import app.exmusic.compose.reordering.draggedItem
+import app.exmusic.compose.reordering.rememberReorderingState
 import app.exmusic.core.ui.LocalAppearance
 import app.exmusic.exilonium.R
 import app.exmusic.exilonium.preferences.AppearancePreferences
+import app.exmusic.exilonium.preferences.PlayerPreferences
 import app.exmusic.exilonium.query
 import app.exmusic.exilonium.ui.components.themed.CircularProgressIndicator
 import app.exmusic.exilonium.ui.components.themed.DefaultDialog
 import app.exmusic.exilonium.ui.components.themed.DialogTextButton
+import app.exmusic.exilonium.ui.components.themed.ReorderHandle
+import app.exmusic.exilonium.ui.components.themed.Switch
 import app.exmusic.exilonium.ui.components.themed.TextField
 import app.exmusic.exilonium.utils.LyricsPlus
+import app.exmusic.exilonium.utils.LyricsProviderState
+import app.exmusic.exilonium.utils.LyricsRepository
+import app.exmusic.exilonium.utils.LyricsSource
 import app.exmusic.exilonium.utils.SynchronizedLyricsParser
 import app.exmusic.exilonium.utils.center
 import app.exmusic.exilonium.utils.color
@@ -71,7 +85,9 @@ import app.exmusic.exilonium.utils.secondary
 import app.exmusic.exilonium.utils.semiBold
 import app.exmusic.providers.lrclib.LrcLib
 import app.exmusic.providers.lrclib.models.Track
+import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -328,7 +344,7 @@ fun PickLyricsDialog(
         when (selectedTab) {
             LyricsMode.WORD_SYNC -> {
                 val useMetadata = query.trim().equals(defaultQuery.trim(), ignoreCase = true)
-                val matches = LyricsPlus.fetchAllLyrics(
+                val matches = LyricsRepository.fetchAllWordSyncMatches(
                     title = query.trim(),
                     artist = if (useMetadata) artist else "",
                     durationSeconds = if (useMetadata) durationSeconds else 0L,
@@ -546,5 +562,345 @@ fun PickLyricsDialog(
                 onDismiss()
             }
         )
+    }
+}
+
+@Composable
+fun LyricsSourcesDialog(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    onSave: (() -> Unit)? = null
+) = DefaultDialog(
+    onDismiss = onDismiss,
+    horizontalPadding = 0.dp,
+    modifier = modifier
+) {
+    val (colorPalette, typography, _, thumbnailShape) = LocalAppearance.current
+    val haptic = rememberHapticFeedback()
+
+    val initialOrder = remember { LyricsSource.currentOrder() }
+    val initialDisabled = remember { LyricsSource.parseDisabled(PlayerPreferences.disabledLyricsSources) }
+    var order by remember { mutableStateOf(initialOrder) }
+    var disabled by remember { mutableStateOf(initialDisabled) }
+    var preferWordSynced by remember { mutableStateOf(PlayerPreferences.prioritizeWordSyncedLyrics) }
+
+    val lazyListState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val reorderingState = rememberReorderingState(
+        lazyListState = lazyListState,
+        key = order,
+        onDragEnd = { from, to ->
+            order = order.toMutableList().apply { add(to, removeAt(from)) }
+        },
+        hapticFeedback = LocalHapticFeedback.current.takeIf { AppearancePreferences.hapticFeedback }
+    )
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+    ) {
+        BasicText(
+            text = stringResource(R.string.lyrics_sources),
+            style = typography.m.semiBold
+        )
+        DialogTextButton(
+            text = stringResource(R.string.reset),
+            onClick = {
+                haptic.performTickHaptic()
+                order = LyricsSource.entries
+                disabled = emptySet()
+                scope.launch { lazyListState.animateScrollToItem(0) }
+            }
+        )
+    }
+    BasicText(
+        text = stringResource(R.string.lyrics_sources_description),
+        style = typography.xs.secondary,
+        modifier = Modifier.padding(horizontal = 20.dp)
+    )
+    Spacer(modifier = Modifier.height(12.dp))
+
+    LazyColumn(
+        state = lazyListState,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 320.dp)
+    ) {
+        itemsIndexed(
+            items = order,
+            key = { _, source -> source.name }
+        ) { index, source ->
+            val enabled = source !in disabled
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .animateItemPlacement(reorderingState)
+                    .draggedItem(reorderingState = reorderingState, index = index)
+                    .fillMaxWidth()
+                    .clickable {
+                        haptic.performTickHaptic()
+                        disabled = if (enabled) disabled + source else disabled - source
+                    }
+                    .background(
+                        if (reorderingState.isDragging(index)) colorPalette.background0
+                        else colorPalette.background1
+                    )
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            ) {
+                ReorderHandle(
+                    reorderingState = reorderingState,
+                    index = index
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    SourceLabelRow(
+                        source = source,
+                        highlighted = false,
+                        muted = !enabled,
+                        badgeActive = enabled
+                    )
+                    BasicText(
+                        text = source.detail,
+                        style = typography.xxs.secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Switch(isChecked = enabled)
+            }
+        }
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                haptic.performTickHaptic()
+                preferWordSynced = !preferWordSynced
+            }
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+    ) {
+        BasicText(
+            text = stringResource(R.string.prioritize_word_synced_lyrics),
+            style = typography.xs.medium,
+            modifier = Modifier.weight(1f)
+        )
+        Switch(isChecked = preferWordSynced)
+    }
+
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+    ) {
+        DialogTextButton(
+            text = stringResource(R.string.cancel),
+            onClick = {
+                haptic.performTickHaptic()
+                onDismiss()
+            }
+        )
+        DialogTextButton(
+            text = stringResource(R.string.confirm),
+            primary = true,
+            onClick = {
+                haptic.performConfirmHaptic()
+                val changed = order != initialOrder ||
+                    disabled != initialDisabled ||
+                    preferWordSynced != PlayerPreferences.prioritizeWordSyncedLyrics
+                PlayerPreferences.lyricsSourceOrder = LyricsSource.serialize(order)
+                PlayerPreferences.disabledLyricsSources = LyricsSource.serialize(disabled)
+                PlayerPreferences.prioritizeWordSyncedLyrics = preferWordSynced
+                if (changed) onSave?.invoke()
+                onDismiss()
+            }
+        )
+    }
+}
+
+@Composable
+fun LyricsProviderDialog(
+    currentSource: LyricsSource?,
+    states: ImmutableMap<LyricsSource, LyricsProviderState>,
+    onSelect: (LyricsSource) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) = DefaultDialog(
+    onDismiss = onDismiss,
+    horizontalPadding = 0.dp,
+    modifier = modifier
+) {
+    val (colorPalette, typography, _, thumbnailShape) = LocalAppearance.current
+    val haptic = rememberHapticFeedback()
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val sources = remember {
+        val enabled = LyricsSource.currentEnabled()
+        LyricsSource.currentOrder().filter { it in enabled }
+    }
+    var requestedSource by remember { mutableStateOf<LyricsSource?>(null) }
+
+    LaunchedEffect(currentSource, requestedSource) {
+        if (requestedSource != null && currentSource == requestedSource) currentOnDismiss()
+    }
+
+    BasicText(
+        text = stringResource(R.string.lyrics_provider),
+        style = typography.m.semiBold,
+        modifier = Modifier.padding(horizontal = 20.dp)
+    )
+    Spacer(modifier = Modifier.height(12.dp))
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 360.dp)
+    ) {
+        items(
+            items = sources,
+            key = { it.name }
+        ) { source ->
+            val state = states[source] ?: LyricsProviderState.NOT_FETCHED
+            val isCurrent = source == currentSource
+            val enabled = !isCurrent && state != LyricsProviderState.NOT_FOUND
+            val status = when {
+                isCurrent -> stringResource(R.string.lyrics_provider_current)
+                state == LyricsProviderState.FOUND -> stringResource(R.string.lyrics_provider_found)
+                state == LyricsProviderState.NOT_FOUND -> stringResource(R.string.lyrics_provider_not_found)
+                state == LyricsProviderState.FETCHING -> stringResource(R.string.lyrics_provider_fetching)
+                else -> stringResource(R.string.lyrics_provider_not_fetched)
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = enabled) {
+                        haptic.performTickHaptic()
+                        requestedSource = source
+                        onSelect(source)
+                        if (state == LyricsProviderState.FOUND) onDismiss()
+                    }
+                    .background(if (isCurrent) colorPalette.background2 else colorPalette.background1)
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(if (isCurrent) colorPalette.accent else colorPalette.background0)
+                ) {
+                    when {
+                        state == LyricsProviderState.FETCHING -> CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp)
+                        )
+
+                        isCurrent || state == LyricsProviderState.FOUND -> Image(
+                            painter = painterResource(
+                                if (source.wordSynced) R.drawable.sparkles else R.drawable.time
+                            ),
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(
+                                if (isCurrent) colorPalette.onAccent else colorPalette.text
+                            ),
+                            modifier = Modifier.size(18.dp)
+                        )
+
+                        state == LyricsProviderState.NOT_FOUND -> Image(
+                            painter = painterResource(R.drawable.close),
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(colorPalette.textDisabled),
+                            modifier = Modifier.size(16.dp)
+                        )
+
+                        else -> Image(
+                            painter = painterResource(R.drawable.search),
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(colorPalette.textSecondary),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    SourceLabelRow(
+                        source = source,
+                        highlighted = isCurrent,
+                        muted = state == LyricsProviderState.NOT_FOUND,
+                        badgeActive = enabled || isCurrent
+                    )
+                    BasicText(
+                        text = status,
+                        style = typography.xxs.secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+    Row(
+        horizontalArrangement = Arrangement.End,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+    ) {
+        DialogTextButton(
+            text = stringResource(R.string.cancel),
+            onClick = {
+                haptic.performTickHaptic()
+                onDismiss()
+            }
+        )
+    }
+}
+
+@Composable
+private fun SourceLabelRow(
+    source: LyricsSource,
+    highlighted: Boolean,
+    muted: Boolean,
+    badgeActive: Boolean
+) {
+    val (colorPalette, typography, _, thumbnailShape) = LocalAppearance.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        BasicText(
+            text = source.label,
+            style = typography.xs.semiBold.let {
+                when {
+                    highlighted -> it.color(colorPalette.accent)
+                    muted -> it.secondary
+                    else -> it
+                }
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        if (source.wordSynced) {
+            BasicText(
+                text = "Word",
+                style = typography.xxs.medium.color(
+                    if (badgeActive) colorPalette.onAccent else colorPalette.textDisabled
+                ),
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(thumbnailShape)
+                    .background(if (badgeActive) colorPalette.accent else colorPalette.background2)
+                    .padding(horizontal = 5.dp, vertical = 1.dp)
+            )
+        }
     }
 }

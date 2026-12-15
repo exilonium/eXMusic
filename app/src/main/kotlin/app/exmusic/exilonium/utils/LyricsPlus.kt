@@ -1,11 +1,5 @@
 package app.exmusic.exilonium.utils
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -21,7 +15,7 @@ object LyricsPlus {
     private val spanRegex = """<span\s+begin="([^"]+)"\s+end="([^"]+)"[^>]*>([^<]*)</span>([^<]*)"""
         .toRegex()
 
-    private fun httpGet(urlStr: String, timeoutMs: Int = 5000): String? = runCatching {
+    internal fun httpGet(urlStr: String, timeoutMs: Int = 5000): String? = runCatching {
         var currentUrl = urlStr
         var redirects = 0
         while (redirects < 3) {
@@ -191,7 +185,7 @@ object LyricsPlus {
         return if (bestScore >= 40) bestResult else null
     }
 
-    private fun fetchLrcRedMatch(title: String, artist: String, durationSec: Long): String? {
+    internal fun fetchLrcRedMatch(title: String, artist: String, durationSec: Long): String? {
         val cTitle = cleanTitle(title)
         val cArtist = cleanArtist(artist)
         val qTitle = URLEncoder.encode(cTitle, "UTF-8")
@@ -215,7 +209,7 @@ object LyricsPlus {
         return null
     }
 
-    private fun fetchKpoe(title: String, artist: String, durationSec: Long): String? {
+    internal fun fetchKpoe(title: String, artist: String, durationSec: Long): String? {
         val cTitle = cleanTitle(title)
         val cArtist = cleanArtist(artist)
         val qTitle = URLEncoder.encode(cTitle, "UTF-8")
@@ -274,7 +268,7 @@ object LyricsPlus {
         }
     }
 
-    private fun parseTtml(ttml: String): String? {
+    internal fun parseTtml(ttml: String): String? {
         val outLines = JSONArray()
         for (pm in pRegex.findAll(ttml)) {
             val (attrs, inner) = pm.destructured
@@ -288,7 +282,7 @@ object LyricsPlus {
         }.toString()
     }
 
-    private fun fetchLrcred(title: String, artist: String, durationSec: Long): String? {
+    internal fun fetchLrcred(title: String, artist: String, durationSec: Long): String? {
         val cTitle = cleanTitle(title)
         val cArtist = cleanArtist(artist)
         val q = URLEncoder.encode("$cTitle $cArtist".trim(), "UTF-8")
@@ -306,7 +300,7 @@ object LyricsPlus {
         return parseTtml(ttml)
     }
 
-    private fun fetchUnison(videoId: String): String? {
+    internal fun fetchUnison(videoId: String): String? {
         val raw = httpGet("https://unison.betterlyrics.org/lyrics?v=$videoId") ?: return null
         val root = runCatching { JSONObject(raw) }.getOrNull() ?: return null
         if (!root.optBoolean("success", false)) return null
@@ -316,73 +310,9 @@ object LyricsPlus {
         return parseTtml(ttml)
     }
 
-    private fun sources(
-        title: String,
-        artist: String,
-        durationSeconds: Long,
-        videoId: String?
-    ): List<Pair<String, () -> String?>> = buildList {
-        add("KPoe" to { fetchKpoe(title, artist, durationSeconds) })
-        add("LRCRed Match" to { fetchLrcRedMatch(title, artist, durationSeconds) })
-        add("LRCRed" to { fetchLrcred(title, artist, durationSeconds) })
-        if (!videoId.isNullOrBlank()) {
-            add("Unison" to { fetchUnison(videoId) })
-        }
-    }
-
-    suspend fun fetchLyrics(
-        title: String,
-        artist: String,
-        durationSeconds: Long = 0L,
-        videoId: String? = null
-    ): String? = withContext(Dispatchers.IO) {
-        coroutineScope {
-            val channel = Channel<String?>(Channel.UNLIMITED)
-            val providers = sources(title, artist, durationSeconds, videoId)
-            val jobs = providers.map { (_, fetch) -> launch { channel.send(fetch()) } }
-            var wordSynced: String? = null
-            var fallback: String? = null
-            for (ignored in jobs.indices) {
-                val res = channel.receive()
-                if (res != null && wordSynced == null) {
-                    if (SynchronizedLyricsParser.hasWordSync(res)) {
-                        wordSynced = res
-                        jobs.forEach { it.cancel() }
-                        break
-                    } else if (fallback == null) {
-                        fallback = res
-                    }
-                }
-            }
-            wordSynced ?: fallback
-        }
-    }
-
     data class WordSyncMatch(
         val source: String,
         val lyrics: String,
         val isWordSynced: Boolean
     )
-
-    suspend fun fetchAllLyrics(
-        title: String,
-        artist: String,
-        durationSeconds: Long = 0L,
-        videoId: String? = null
-    ): List<WordSyncMatch> = withContext(Dispatchers.IO) {
-        coroutineScope {
-            sources(title, artist, durationSeconds, videoId)
-                .map { (name, fetch) -> async { fetch()?.let { name to it } } }
-                .mapNotNull { it.await() }
-                .distinctBy { it.second }
-                .map { (source, raw) ->
-                    WordSyncMatch(
-                        source = source,
-                        lyrics = raw,
-                        isWordSynced = SynchronizedLyricsParser.hasWordSync(raw)
-                    )
-                }
-                .sortedByDescending { it.isWordSynced }
-        }
-    }
 }

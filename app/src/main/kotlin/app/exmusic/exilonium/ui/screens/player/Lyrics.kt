@@ -54,6 +54,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -61,6 +62,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -111,7 +113,8 @@ import app.exmusic.exilonium.ui.components.themed.TextFieldDialog
 import app.exmusic.exilonium.ui.components.themed.TextPlaceholder
 import app.exmusic.exilonium.ui.modifiers.verticalFadingEdge
 import app.exmusic.exilonium.utils.DisposableListener
-import app.exmusic.exilonium.utils.LyricsPlus
+import app.exmusic.exilonium.utils.LyricsRepository
+import app.exmusic.exilonium.utils.LyricsSource
 import app.exmusic.exilonium.utils.SynchronizedLyrics
 import app.exmusic.exilonium.utils.SynchronizedLyricsParser
 import app.exmusic.exilonium.utils.SynchronizedLyricsState
@@ -124,13 +127,9 @@ import app.exmusic.exilonium.utils.performTickHaptic
 import app.exmusic.exilonium.utils.performToggleHaptic
 import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.toast
-import app.exmusic.providers.innertube.Innertube
-import app.exmusic.providers.innertube.models.bodies.NextBody
-import app.exmusic.providers.innertube.requests.lyrics
-import app.exmusic.providers.kugou.KuGou
-import app.exmusic.providers.lrclib.LrcLib
 import com.valentinilk.shimmer.shimmer
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -138,6 +137,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.cancellable
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -220,7 +220,16 @@ fun Lyrics(
     var editing by remember(mediaId, shouldShowSynchronizedLyrics) { mutableStateOf(false) }
     var picking by remember(mediaId, shouldShowSynchronizedLyrics) { mutableStateOf(false) }
     var adjustingOffset by remember(mediaId, shouldShowSynchronizedLyrics) { mutableStateOf(false) }
+    var switchingProvider by remember(mediaId) { mutableStateOf(false) }
+    var configuringSources by remember(mediaId) { mutableStateOf(false) }
     var error by remember(mediaId, shouldShowSynchronizedLyrics) { mutableStateOf(false) }
+    val providerStates by remember(mediaId) {
+        LyricsRepository.providerStatesFlow(mediaId)
+    }.collectAsState()
+    var currentSource by remember(mediaId) {
+        mutableStateOf(LyricsRepository.currentSource(mediaId))
+    }
+    val scope = rememberCoroutineScope()
 
     val text = remember(lyrics, showSynchronizedLyrics) {
         if (showSynchronizedLyrics) lyrics?.synced else lyrics?.fixed
@@ -280,6 +289,7 @@ fun Lyrics(
 
                         withContext(Dispatchers.Main) {
                             lyrics = updated
+                            currentSource = LyricsRepository.currentSource(mediaId)
                             error = (shouldShowSynchronizedLyrics && updated.synced?.isBlank() == true) ||
                                 (!shouldShowSynchronizedLyrics && updated.fixed?.isBlank() == true)
                         }
@@ -354,6 +364,78 @@ fun Lyrics(
         } else {
             adjustingOffset = false
         }
+    }
+
+    if (switchingProvider) {
+        LyricsProviderDialog(
+            currentSource = currentSource,
+            states = providerStates.toImmutableMap(),
+            onDismiss = { switchingProvider = false },
+            onSelect = { source ->
+                scope.launch {
+                    val metadata = currentMediaMetadataProvider()
+                    val durationMs = currentDurationProvider()
+                    val title = metadata.title?.toString().orEmpty().let {
+                        if (mediaId.startsWith(LOCAL_KEY_PREFIX)) it.substringBeforeLast('.').trim() else it
+                    }
+                    val result = LyricsRepository.fetchFromSource(
+                        mediaId = mediaId,
+                        source = source,
+                        videoId = mediaId.takeUnless { it.startsWith(LOCAL_KEY_PREFIX) },
+                        title = title,
+                        artist = metadata.artist?.toString().orEmpty(),
+                        album = metadata.albumTitle?.toString(),
+                        durationMs = if (durationMs != C.TIME_UNSET) durationMs else 0L
+                    ) ?: return@launch
+
+                    currentSource = source
+                    val updated = Lyrics(
+                        songId = mediaId,
+                        fixed = result.fixed ?: lyrics?.fixed.orEmpty(),
+                        synced = result.synced ?: lyrics?.synced.orEmpty(),
+                        startTime = lyrics?.startTime
+                    )
+                    lyrics = updated
+                    if (source == LyricsSource.YOUTUBE_MUSIC) {
+                        setShouldShowSynchronizedLyrics(false)
+                    } else if (!result.synced.isNullOrBlank()) {
+                        setShouldShowSynchronizedLyrics(true)
+                    }
+                    transaction {
+                        runCatching {
+                            currentEnsureSongInserted()
+                            Database.upsert(updated)
+                        }.let { }
+                    }
+                }
+            }
+        )
+    }
+
+    if (configuringSources) {
+        LyricsSourcesDialog(
+            onDismiss = { configuringSources = false },
+            onSave = {
+                if (lyrics != null) {
+                    transaction {
+                        runCatching {
+                            currentEnsureSongInserted()
+                            Database.upsert(
+                                if (shouldShowSynchronizedLyrics) Lyrics(
+                                    songId = mediaId,
+                                    fixed = lyrics?.fixed,
+                                    synced = null
+                                ) else Lyrics(
+                                    songId = mediaId,
+                                    fixed = null,
+                                    synced = lyrics?.synced
+                                )
+                            )
+                        }.let { }
+                    }
+                }
+            }
+        )
     }
 
     if (picking) {
@@ -746,7 +828,7 @@ fun Lyrics(
                             ),
                             label = ""
                         )
-                        val blurRadius = if (fullScreen) {
+                        val blurRadius = if (fullScreen && PlayerPreferences.lyricsBlur) {
                             animateDpAsState(
                                 targetValue = if (isCurrentLine || browsing) 0.dp
                                 else LINE_FALLOFF_BLUR[step.coerceAtMost(LINE_FALLOFF_BLUR.lastIndex)],
@@ -1024,8 +1106,11 @@ fun Lyrics(
             onMenuLaunch = onMenuLaunch,
             onClose = onClose,
             onOpenDialog = onOpenDialog,
+            currentSource = currentSource,
             onEdit = { editing = true },
             onPick = { picking = true },
+            onSwitchProvider = { switchingProvider = true },
+            onConfigureSources = { configuringSources = true },
             onAdjustOffset = { adjustingOffset = true }
         )
     }
@@ -1042,48 +1127,30 @@ private suspend fun fetchLyricsUpdate(
 ): Lyrics {
     val mediaMetadata = mediaMetadataProvider()
     val durationMs = resolveDurationMs(durationProvider)
-    val durationSeconds = if (durationMs != C.TIME_UNSET) durationMs / 1000 else 0L
-
     val album = mediaMetadata.albumTitle?.toString()
     val artist = mediaMetadata.artist?.toString().orEmpty()
     val title = mediaMetadata.title?.toString().orEmpty().let {
         if (mediaId.startsWith(LOCAL_KEY_PREFIX)) it.substringBeforeLast('.').trim() else it
     }
 
-    val youLySynced = if (!isWordSynced && !isManuallyPickedSynced && isWordSyncedEnabled) {
-        LyricsPlus.fetchLyrics(
-            title = title,
-            artist = artist,
-            durationSeconds = durationSeconds,
-            videoId = mediaId.takeUnless { it.startsWith(LOCAL_KEY_PREFIX) }
-        )
-    } else null
-
-    val fixed = currentLyrics?.fixed?.takeIf { it.isNotBlank() }
-        ?: Innertube.lyrics(NextBody(videoId = mediaId))?.getOrNull()
-        ?: youLySynced?.let { SynchronizedLyricsParser.extractPlainText(it) }
-        ?: LrcLib.bestLyrics(
-            artist = artist,
-            title = title,
-            duration = durationMs.milliseconds,
-            album = album,
-            synced = false
-        )?.map { it?.text }?.getOrNull()
-
-    val synced = youLySynced
-        ?: currentLyrics?.synced?.takeIf { it.isNotBlank() }
-        ?: fetchFallbackSyncedLyrics(
-            artist = artist,
-            title = title,
-            album = album,
-            durationMs = durationMs,
-            durationSeconds = durationSeconds
-        )
+    val skipWordSyncUpgrade = isWordSynced || isManuallyPickedSynced || !isWordSyncedEnabled
+    val existingSynced = if (skipWordSyncUpgrade) currentLyrics?.synced?.takeIf { it.isNotBlank() } else null
+    val result = LyricsRepository.fetchBestLyrics(
+        mediaId = mediaId,
+        videoId = mediaId.takeUnless { it.startsWith(LOCAL_KEY_PREFIX) },
+        title = title,
+        artist = artist,
+        album = album,
+        durationMs = durationMs,
+        existingFixed = currentLyrics?.fixed?.takeIf { it.isNotBlank() },
+        existingSynced = existingSynced,
+        preferWordSynced = isWordSyncedEnabled && PlayerPreferences.prioritizeWordSyncedLyrics
+    )
 
     return Lyrics(
         songId = mediaId,
-        fixed = fixed.orEmpty(),
-        synced = synced.orEmpty()
+        fixed = result.fixed.orEmpty(),
+        synced = result.synced.orEmpty()
     )
 }
 
@@ -1097,30 +1164,6 @@ private suspend fun resolveDurationMs(durationProvider: () -> Long): Long {
     }
     return duration
 }
-
-private suspend fun fetchFallbackSyncedLyrics(
-    artist: String,
-    title: String,
-    album: String?,
-    durationMs: Long,
-    durationSeconds: Long
-): String? = LrcLib.bestLyrics(
-    artist = artist,
-    title = title,
-    duration = durationMs.milliseconds,
-    album = album
-)?.map { it?.text }?.getOrNull()
-    ?: LrcLib.bestLyrics(
-        artist = artist,
-        title = title.split("(")[0].trim(),
-        duration = durationMs.milliseconds,
-        album = album
-    )?.map { it?.text }?.getOrNull()
-    ?: KuGou.lyrics(
-        artist = artist,
-        title = title,
-        duration = durationSeconds
-    )?.map { it?.value }?.getOrNull()
 
 @Composable
 private fun BoxScope.LyricsOverlayControls(
@@ -1140,6 +1183,9 @@ private fun BoxScope.LyricsOverlayControls(
     onOpenDialog: (() -> Unit)?,
     onEdit: () -> Unit,
     onPick: () -> Unit,
+    currentSource: LyricsSource?,
+    onSwitchProvider: () -> Unit,
+    onConfigureSources: () -> Unit,
     onAdjustOffset: () -> Unit
 ) {
     val (colorPalette, typography, _, thumbnailShape) = LocalAppearance.current
@@ -1348,6 +1394,25 @@ private fun BoxScope.LyricsOverlayControls(
                                 onClick = {
                                     menuState.hide()
                                     onPick()
+                                }
+                            )
+
+                            MenuEntry(
+                                icon = R.drawable.musical_notes,
+                                text = stringResource(R.string.lyrics_provider),
+                                secondaryText = currentSource?.label,
+                                onClick = {
+                                    menuState.hide()
+                                    onSwitchProvider()
+                                }
+                            )
+
+                            MenuEntry(
+                                icon = R.drawable.settings,
+                                text = stringResource(R.string.lyrics_sources),
+                                onClick = {
+                                    menuState.hide()
+                                    onConfigureSources()
                                 }
                             )
 
