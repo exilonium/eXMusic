@@ -412,7 +412,7 @@ fun PickLyricsDialog(
     Spacer(modifier = Modifier.height(12.dp))
 
     val tabs = listOf(
-        LyricsMode.WORD_SYNC to "Word-sync",
+        LyricsMode.WORD_SYNC to "WordSync",
         LyricsMode.LINE_SYNC to "Sync",
         LyricsMode.UNSYNC to "Unsync"
     )
@@ -445,7 +445,8 @@ fun PickLyricsDialog(
                     style = typography.xxs.medium.center.copy(
                         color = if (selected) colorPalette.onAccent else colorPalette.textSecondary
                     ),
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -481,7 +482,7 @@ fun PickLyricsDialog(
                             ?.firstOrNull { it.isNotBlank() }
                             .orEmpty()
                     }
-                    val sourceLabel = if (match.isWordSynced) "${match.source} • Word-sync" else match.source
+                    val sourceLabel = if (match.isWordSynced) "${match.source} • WordSync" else match.source
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()

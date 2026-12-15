@@ -1261,7 +1261,7 @@ private fun BoxScope.LyricsOverlayControls(
                                 }
 
                                 val pills = listOf(
-                                    Triple(LyricsMode.WORD_SYNC, "Word-sync", R.drawable.sparkles),
+                                    Triple(LyricsMode.WORD_SYNC, "WordSync", R.drawable.sparkles),
                                     Triple(LyricsMode.LINE_SYNC, "Sync", R.drawable.time),
                                     Triple(LyricsMode.UNSYNC, "Unsync", R.drawable.text)
                                 )
