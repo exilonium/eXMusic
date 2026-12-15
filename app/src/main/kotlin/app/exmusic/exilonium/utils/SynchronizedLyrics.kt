@@ -96,15 +96,11 @@ object SynchronizedLyricsParser {
 
     fun extractPlainText(raw: String): String? {
         val trimmed = raw.trim()
-        if (trimmed.startsWith("{")) {
-            val state = parseJson(trimmed)
-            val lines = state.sentences
-                ?.filter { it.text.isNotBlank() }
-                ?.map { it.text }
-                ?: return null
-            return lines.joinToString("\n").takeIf { it.isNotBlank() }
-        }
-        return null
+        val lines = parse(trimmed).sentences
+            ?.filter { it.text.isNotBlank() }
+            ?.map { it.text }
+            ?: return null
+        return lines.joinToString("\n").takeIf { it.isNotBlank() }
     }
 
     fun toLrcString(raw: String): String {
@@ -196,6 +192,14 @@ object SynchronizedLyricsParser {
         return line.substringAfter(":").substringBefore("]").trim().toLongOrNull()
     }
 
+    private fun decodeHtmlEntities(text: String): String = text
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
+
     private fun parseEnhancedWords(content: String, lineTimestamp: Long, lineEndMs: Long): List<LyricWord> {
         val wordMatches = enhancedWordRegex.findAll(content).toList()
         if (wordMatches.isEmpty()) return emptyList()
@@ -205,7 +209,7 @@ object SynchronizedLyricsParser {
         var currentTagTime = lineTimestamp
 
         for (wm in wordMatches) {
-            val preText = content.substring(lastIdx, wm.range.first)
+            val preText = decodeHtmlEntities(content.substring(lastIdx, wm.range.first))
             if (preText.isNotEmpty()) {
                 parsedWords.add(LyricWord(text = preText, startMs = currentTagTime, endMs = currentTagTime))
             }
@@ -213,7 +217,7 @@ object SynchronizedLyricsParser {
             currentTagTime = parseTimestamp(wMin, wSec, wMsPart)
             lastIdx = wm.range.last + 1
         }
-        val tailText = content.substring(lastIdx)
+        val tailText = decodeHtmlEntities(content.substring(lastIdx))
         if (tailText.isNotEmpty()) {
             parsedWords.add(LyricWord(text = tailText, startMs = currentTagTime, endMs = currentTagTime))
         }
@@ -269,7 +273,9 @@ object SynchronizedLyricsParser {
             val nextTime = rawSentences.getOrNull(index + 1)?.first ?: (timestamp + 4000L)
             val endMs = if (nextTime > timestamp) nextTime else timestamp + 4000L
             val words = parseEnhancedWords(content, timestamp, endMs)
-            val cleanText = if (words.isNotEmpty()) content.replace(enhancedWordRegex, "").trim() else content
+            val cleanText = decodeHtmlEntities(
+                if (words.isNotEmpty()) content.replace(enhancedWordRegex, "") else content
+            ).trim()
 
             sentences.add(
                 LyricSentence(

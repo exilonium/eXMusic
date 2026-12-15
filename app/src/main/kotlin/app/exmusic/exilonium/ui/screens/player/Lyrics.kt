@@ -14,8 +14,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -214,7 +212,7 @@ fun Lyrics(
     var lyrics by remember { mutableStateOf<Lyrics?>(null) }
 
     val showSynchronizedLyrics = remember(shouldShowSynchronizedLyrics, lyrics) {
-        shouldShowSynchronizedLyrics && lyrics?.synced?.isBlank() != true
+        shouldShowSynchronizedLyrics && !lyrics?.synced.isNullOrBlank()
     }
 
     var editing by remember(mediaId, shouldShowSynchronizedLyrics) { mutableStateOf(false) }
@@ -262,8 +260,7 @@ fun Lyrics(
                         if (currentLyrics != null) {
                             withContext(Dispatchers.Main) {
                                 lyrics = currentLyrics
-                                error = (shouldShowSynchronizedLyrics && !hasSynced) ||
-                                    (!shouldShowSynchronizedLyrics && !hasFixed)
+                                error = !hasFixed && (!shouldShowSynchronizedLyrics || !hasSynced)
                             }
                         }
 
@@ -290,8 +287,8 @@ fun Lyrics(
                         withContext(Dispatchers.Main) {
                             lyrics = updated
                             currentSource = LyricsRepository.currentSource(mediaId)
-                            error = (shouldShowSynchronizedLyrics && updated.synced?.isBlank() == true) ||
-                                (!shouldShowSynchronizedLyrics && updated.fixed?.isBlank() == true)
+                            error = updated.fixed.isNullOrBlank() &&
+                                (!shouldShowSynchronizedLyrics || updated.synced.isNullOrBlank())
                         }
 
                         this@withContext.ensureActive()
@@ -485,15 +482,14 @@ fun Lyrics(
             initialTab = initialTab,
             onDismiss = { picking = false },
             onSelectWordSync = { savePickedLyrics(synced = it, showSynced = true) },
-            onSelectSync = { track ->
-                val rawSynced = track.syncedLyrics.orEmpty()
+            onSelectSync = { rawSynced ->
                 val taggedSynced = if (
                     SynchronizedLyricsParser.hasWordSync(rawSynced) ||
                     rawSynced.startsWith(MANUAL_SYNC_TAG)
                 ) rawSynced else "$MANUAL_SYNC_TAG\n$rawSynced"
                 savePickedLyrics(synced = taggedSynced, showSynced = true)
             },
-            onSelectUnsync = { savePickedLyrics(fixed = it.plainLyrics, showSynced = false) }
+            onSelectUnsync = { savePickedLyrics(fixed = it, showSynced = false) }
         )
     }
 
@@ -518,45 +514,6 @@ fun Lyrics(
             targetValue = this.maxHeight, // `this` needed, thanks Android Lint!
             label = ""
         )
-
-        AnimatedVisibility(
-            visible = error,
-            enter = slideInVertically { -it },
-            exit = slideOutVertically { -it },
-            modifier = Modifier.align(Alignment.TopCenter)
-        ) {
-            BasicText(
-                text = stringResource(
-                    if (shouldShowSynchronizedLyrics) R.string.synchronized_lyrics_not_available
-                    else R.string.lyrics_not_available
-                ),
-                style = typography.xs.center.medium.color(colorPalette.onOverlay),
-                modifier = Modifier
-                    .background(Color.Black.copy(0.4f))
-                    .padding(all = 8.dp)
-                    .fillMaxWidth(),
-                maxLines = if (pip) 1 else Int.MAX_VALUE,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        AnimatedVisibility(
-            visible = !text.isNullOrBlank() && !error && invalidLrc && shouldShowSynchronizedLyrics,
-            enter = slideInVertically { -it },
-            exit = slideOutVertically { -it },
-            modifier = Modifier.align(Alignment.TopCenter)
-        ) {
-            BasicText(
-                text = stringResource(R.string.invalid_synchronized_lyrics),
-                style = typography.xs.center.medium.color(colorPalette.onOverlay),
-                modifier = Modifier
-                    .background(Color.Black.copy(0.4f))
-                    .padding(all = 8.dp)
-                    .fillMaxWidth(),
-                maxLines = if (pip) 1 else Int.MAX_VALUE,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
 
         val lyricsState = rememberSaveable(text) {
             text?.takeIf { it.isNotBlank() }?.let {
@@ -1088,6 +1045,44 @@ fun Lyrics(
                     color = colorPalette.onOverlayShimmer,
                     modifier = Modifier.alpha(1f - it * 0.2f)
                 )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = error || (!text.isNullOrBlank() && invalidLrc && showSynchronizedLyrics),
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.Center)
+        ) {
+            val messageRes = if (!error) R.string.invalid_synchronized_lyrics else R.string.lyrics_not_available
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 32.dp)
+            ) {
+                BasicText(
+                    text = stringResource(messageRes),
+                    style = typography.xs.center.medium.color(colorPalette.onOverlay.copy(alpha = 0.7f)),
+                    maxLines = if (pip) 2 else Int.MAX_VALUE,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (showControls && !pip) {
+                    val emptyStateHaptic = rememberHapticFeedback()
+                    BasicText(
+                        text = stringResource(R.string.pick_lyrics),
+                        style = typography.xxs.medium.center.color(colorPalette.onOverlay),
+                        modifier = Modifier
+                            .clip(thumbnailShape)
+                            .background(colorPalette.onOverlay.copy(alpha = 0.14f), thumbnailShape)
+                            .clickable {
+                                emptyStateHaptic.performTickHaptic()
+                                picking = true
+                            }
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                }
             }
         }
 

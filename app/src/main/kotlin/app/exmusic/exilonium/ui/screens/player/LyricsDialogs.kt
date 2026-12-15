@@ -83,8 +83,6 @@ import app.exmusic.exilonium.utils.performTickHaptic
 import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.secondary
 import app.exmusic.exilonium.utils.semiBold
-import app.exmusic.providers.lrclib.LrcLib
-import app.exmusic.providers.lrclib.models.Track
 import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -92,7 +90,6 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
 internal const val MAX_LYRICS_OFFSET_MS = 20_000L
 private const val OFFSET_STEP_MS = 100L
@@ -307,8 +304,8 @@ fun PickLyricsDialog(
     initialTab: LyricsMode,
     onDismiss: () -> Unit,
     onSelectWordSync: (String) -> Unit,
-    onSelectSync: (Track) -> Unit,
-    onSelectUnsync: (Track) -> Unit,
+    onSelectSync: (String) -> Unit,
+    onSelectUnsync: (String) -> Unit,
     modifier: Modifier = Modifier
 ) = DefaultDialog(
     onDismiss = onDismiss,
@@ -319,7 +316,7 @@ fun PickLyricsDialog(
     val haptic = rememberHapticFeedback()
 
     var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
-    var tracks by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var pickMatches by remember { mutableStateOf<List<LyricsRepository.LyricsPickMatch>>(emptyList()) }
     var wordSyncedMatches by remember { mutableStateOf<List<LyricsPlus.WordSyncMatch>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf(false) }
@@ -327,7 +324,7 @@ fun PickLyricsDialog(
 
     LaunchedEffect(query, selectedTab) {
         if (query.isBlank()) {
-            tracks = emptyList()
+            pickMatches = emptyList()
             wordSyncedMatches = emptyList()
             loading = false
             error = false
@@ -336,19 +333,23 @@ fun PickLyricsDialog(
 
         loading = true
         error = false
-        tracks = emptyList()
+        pickMatches = emptyList()
         wordSyncedMatches = emptyList()
 
         delay(if (query == defaultQuery) 150.milliseconds else 450.milliseconds)
 
+        val useMetadata = query.trim().equals(defaultQuery.trim(), ignoreCase = true)
+        val effectiveArtist = if (useMetadata) artist else ""
+        val effectiveDuration = if (useMetadata) durationSeconds else 0L
+        val effectiveVideoId = if (useMetadata) videoId else null
+
         when (selectedTab) {
             LyricsMode.WORD_SYNC -> {
-                val useMetadata = query.trim().equals(defaultQuery.trim(), ignoreCase = true)
                 val matches = LyricsRepository.fetchAllWordSyncMatches(
                     title = query.trim(),
-                    artist = if (useMetadata) artist else "",
-                    durationSeconds = if (useMetadata) durationSeconds else 0L,
-                    videoId = if (useMetadata) videoId else null
+                    artist = effectiveArtist,
+                    durationSeconds = effectiveDuration,
+                    videoId = effectiveVideoId
                 )
                 wordSyncedMatches = matches
                 loading = false
@@ -357,22 +358,16 @@ fun PickLyricsDialog(
 
             LyricsMode.LINE_SYNC,
             LyricsMode.UNSYNC -> {
-                val isSyncedTab = selectedTab == LyricsMode.LINE_SYNC
-                LrcLib.lyrics(
+                val matches = LyricsRepository.fetchAllPickMatches(
                     query = query.trim(),
-                    synced = isSyncedTab
-                )?.onSuccess { newTracks ->
-                    tracks = newTracks.filter {
-                        if (isSyncedTab) !it.syncedLyrics.isNullOrBlank()
-                        else !it.plainLyrics.isNullOrBlank()
-                    }
-                    loading = false
-                    error = false
-                }?.onFailure {
-                    loading = false
-                    error = true
-                    it.printStackTrace()
-                } ?: run { loading = false }
+                    artist = effectiveArtist,
+                    durationSeconds = effectiveDuration,
+                    videoId = effectiveVideoId,
+                    synced = selectedTab == LyricsMode.LINE_SYNC
+                )
+                pickMatches = matches
+                loading = false
+                error = matches.isEmpty()
             }
         }
     }
@@ -462,7 +457,7 @@ fun PickLyricsDialog(
             .fillMaxWidth()
             .heightIn(min = 160.dp, max = 300.dp)
     ) {
-        val isEmpty = if (selectedTab == LyricsMode.WORD_SYNC) wordSyncedMatches.isEmpty() else tracks.isEmpty()
+        val isEmpty = if (selectedTab == LyricsMode.WORD_SYNC) wordSyncedMatches.isEmpty() else pickMatches.isEmpty()
         when {
             loading -> CircularProgressIndicator(
                 modifier = Modifier.align(Alignment.Center)
@@ -516,32 +511,29 @@ fun PickLyricsDialog(
             else -> LazyColumn(
                 modifier = Modifier.fillMaxWidth()
             ) {
-                items(tracks) { track ->
-                    val durationLabel = track.duration.seconds.toComponents { minutes, seconds, _ ->
-                        "$minutes:${seconds.toString().padStart(2, '0')}"
-                    }
+                items(pickMatches) { match ->
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
                                 haptic.performConfirmHaptic()
                                 if (selectedTab == LyricsMode.LINE_SYNC) {
-                                    onSelectSync(track)
+                                    onSelectSync(match.lyrics)
                                 } else {
-                                    onSelectUnsync(track)
+                                    onSelectUnsync(match.lyrics)
                                 }
                                 onDismiss()
                             }
                             .padding(horizontal = 24.dp, vertical = 12.dp)
                     ) {
                         BasicText(
-                            text = track.trackName,
+                            text = match.title,
                             style = typography.xs.medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         BasicText(
-                            text = "${LyricsSource.LRCLIB.label} • ${track.artistName} • $durationLabel",
+                            text = match.subtitle,
                             style = typography.xxs.secondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis

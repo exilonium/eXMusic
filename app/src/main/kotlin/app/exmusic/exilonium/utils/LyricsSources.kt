@@ -78,6 +78,21 @@ enum class LyricsSource(
         label = "SimpMusic",
         detail = "Matched by video ID",
         wordSynced = true
+    ),
+    YOULYPLUS(
+        label = "YouLyPlus",
+        detail = "Multi-server KPoe word sync",
+        wordSynced = true
+    ),
+    PAXSENIX(
+        label = "Paxsenix",
+        detail = "Apple Music syllable & line sync",
+        wordSynced = true
+    ),
+    BINI_LYRICS(
+        label = "Bini Lyrics",
+        detail = "Binimum Apple Music TTML",
+        wordSynced = true
     );
 
     companion object {
@@ -120,6 +135,7 @@ object LyricsRepository {
     private const val SIMP_MUSIC_TOLERANCE_SEC = 10L
 
     data class Result(val fixed: String?, val synced: String?, val source: LyricsSource? = null)
+    data class LyricsPickMatch(val title: String, val subtitle: String, val lyrics: String)
 
     private val cachedBySong = ConcurrentHashMap<String, ConcurrentHashMap<LyricsSource, String>>()
     private val currentSources = ConcurrentHashMap<String, LyricsSource>()
@@ -315,6 +331,90 @@ object LyricsRepository {
         }
     }
 
+    suspend fun fetchAllPickMatches(
+        query: String,
+        artist: String,
+        durationSeconds: Long,
+        videoId: String? = null,
+        synced: Boolean
+    ): List<LyricsPickMatch> = withContext(Dispatchers.IO) {
+        val enabled = LyricsSource.currentEnabled()
+        val active = LyricsSource.currentOrder().filter {
+            it in enabled && (synced.not() || it != LyricsSource.YOUTUBE_MUSIC)
+        }
+        coroutineScope {
+            active.map { source ->
+                async {
+                    fetchPickMatchesForSource(source, query, artist, durationSeconds, videoId, synced)
+                }
+            }.flatMap { it.await() }.distinctBy { it.lyrics }
+        }
+    }
+
+    private suspend fun fetchPickMatchesForSource(
+        source: LyricsSource,
+        query: String,
+        artist: String,
+        durationSeconds: Long,
+        videoId: String?,
+        synced: Boolean
+    ): List<LyricsPickMatch> = when (source) {
+        LyricsSource.LRCLIB -> {
+            LrcLib.lyrics(query = query, synced = synced)?.getOrNull().orEmpty().mapNotNull { track ->
+                val text = (if (synced) track.syncedLyrics else track.plainLyrics)?.takeIf { it.isNotBlank() }
+                    ?: return@mapNotNull null
+                val total = track.duration.toInt()
+                val dur = "${total / 60}:${(total % 60).toString().padStart(2, '0')}"
+                LyricsPickMatch(
+                    title = track.trackName,
+                    subtitle = "${LyricsSource.LRCLIB.label} • ${track.artistName} • $dur",
+                    lyrics = text
+                )
+            }
+        }
+
+        LyricsSource.YOUTUBE_MUSIC -> {
+            val plain = videoId?.takeIf { it.isNotBlank() }
+                ?.let { Innertube.lyrics(NextBody(videoId = it))?.getOrNull() }
+                ?.takeIf { it.isNotBlank() }
+                ?: return emptyList()
+            val firstLine = plain.lineSequence().firstOrNull { it.isNotBlank() } ?: source.label
+            listOf(LyricsPickMatch(title = firstLine, subtitle = source.label, lyrics = plain))
+        }
+
+        else -> {
+            val raw = if (synced) {
+                fetchSyncedFromSource(source, videoId, query, artist, null, durationSeconds * 1000L, durationSeconds)
+                    ?.takeIf { it.isNotBlank() && SynchronizedLyricsParser.parse(it).sentences?.isNotEmpty() == true }
+            } else {
+                fetchPlainFromSource(source, videoId, query, artist, durationSeconds)
+            }?.takeIf { it.isNotBlank() } ?: return emptyList()
+            val previewSource = if (synced) SynchronizedLyricsParser.extractPlainText(raw).orEmpty() else raw
+            val firstLine = previewSource.lineSequence().firstOrNull { it.isNotBlank() } ?: source.label
+            listOf(LyricsPickMatch(title = firstLine, subtitle = source.label, lyrics = raw))
+        }
+    }
+
+    private suspend fun fetchPlainFromSource(
+        source: LyricsSource,
+        videoId: String?,
+        title: String,
+        artist: String,
+        durationSec: Long
+    ): String? {
+        val raw = when (source) {
+            LyricsSource.YOULYPLUS ->
+                LyricsPlus.fetchYouLyPlus(title, artist, null, durationSec, videoId, allowPlain = true)
+
+            LyricsSource.PAXSENIX ->
+                LyricsPlus.fetchPaxsenix(title, artist, durationSec, allowPlain = true)
+
+            else -> fetchSyncedFromSource(source, videoId, title, artist, null, durationSec * 1000L, durationSec)
+        }?.takeIf { it.isNotBlank() } ?: return null
+        return SynchronizedLyricsParser.extractPlainText(raw)
+            ?: raw.takeIf { !it.trimStart().startsWith("{") }
+    }
+
     private suspend fun pickSyncedByPriority(
         tasks: List<Pair<LyricsSource, Deferred<String?>>>,
         preferWordSynced: Boolean
@@ -351,9 +451,18 @@ object LyricsRepository {
 
         LyricsSource.LYRICS_PLUS -> LyricsPlus.fetchKpoe(title, artist, durationSec)
 
-        LyricsSource.UNISON -> videoId?.takeIf { it.isNotBlank() }?.let(LyricsPlus::fetchUnison)
+        LyricsSource.UNISON -> LyricsPlus.fetchUnison(videoId)
 
-        LyricsSource.SIMP_MUSIC -> videoId?.takeIf { it.isNotBlank() }?.let { fetchSimpMusic(it, durationSec) }
+        LyricsSource.SIMP_MUSIC -> fetchSimpMusic(videoId, durationSec)
+
+        LyricsSource.YOULYPLUS ->
+            LyricsPlus.fetchYouLyPlus(title, artist, album, durationSec, videoId, allowPlain = false)
+
+        LyricsSource.PAXSENIX ->
+            LyricsPlus.fetchPaxsenix(title, artist, durationSec, allowPlain = false)
+
+        LyricsSource.BINI_LYRICS ->
+            LyricsPlus.fetchBiniLyrics(title, artist, album, durationSec)
 
         LyricsSource.LRCLIB -> fetchLrcLibSynced(title, artist, album, durationMs)
 
@@ -415,7 +524,8 @@ object LyricsRepository {
             .firstNotNullOfOrNull { key -> obj.optString(key, "").takeIf { it.isNotBlank() } }
     }
 
-    private fun fetchSimpMusic(videoId: String, durationSec: Long): String? {
+    private fun fetchSimpMusic(videoId: String?, durationSec: Long): String? {
+        if (videoId.isNullOrBlank()) return null
         val raw = LyricsPlus.httpGet("$SIMP_MUSIC_URL$videoId") ?: return null
         val root = runCatching { JSONObject(raw) }.getOrNull() ?: return null
         if (!root.optBoolean("success", false)) return null
