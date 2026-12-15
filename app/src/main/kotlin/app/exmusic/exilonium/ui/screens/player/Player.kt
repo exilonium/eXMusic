@@ -712,9 +712,11 @@ fun Player(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
+                val resetHaptic = rememberHapticFeedback()
                 SecondaryTextButton(
                     text = stringResource(R.string.reset),
                     onClick = {
+                        resetHaptic.performConfirmHaptic()
                         speed = 1f
                         pitch = 1f
                     }

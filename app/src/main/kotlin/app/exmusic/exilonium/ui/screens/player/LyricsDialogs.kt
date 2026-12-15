@@ -1,10 +1,5 @@
 package app.exmusic.exilonium.ui.screens.player
 
-import android.content.Context
-import android.os.Build
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -81,6 +76,7 @@ import app.exmusic.exilonium.utils.medium
 import app.exmusic.exilonium.utils.performConfirmHaptic
 import app.exmusic.exilonium.utils.performTickHaptic
 import app.exmusic.exilonium.utils.rememberHapticFeedback
+import app.exmusic.exilonium.utils.rememberScrubTickHaptic
 import app.exmusic.exilonium.utils.secondary
 import app.exmusic.exilonium.utils.semiBold
 import kotlinx.collections.immutable.ImmutableMap
@@ -192,25 +188,7 @@ fun LyricsOffsetDialog(
     modifier = modifier
 ) {
     val (colorPalette, typography, _, thumbnailShape) = LocalAppearance.current
-    val context = LocalContext.current
-    val vibrator = remember(context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            context.getSystemService(VibratorManager::class.java)?.defaultVibrator
-        } else @Suppress("DEPRECATION") context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-    }
-    val onTick = remember(vibrator) {
-        val effect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            VibrationEffect.createOneShot(12L, VibrationEffect.DEFAULT_AMPLITUDE)
-        } else null
-        {
-            if (AppearancePreferences.hapticFeedback && vibrator?.hasVibrator() == true) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && effect != null) vibrator.vibrate(effect)
-                else @Suppress("DEPRECATION") vibrator.vibrate(12L)
-            }
-        }
-    }
+    val onTick = rememberScrubTickHaptic()
     var offsetMs by remember { mutableLongStateOf(initialOffsetMs) }
 
     @Composable
