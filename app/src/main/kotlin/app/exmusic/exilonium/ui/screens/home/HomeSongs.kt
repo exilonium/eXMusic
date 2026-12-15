@@ -173,6 +173,7 @@ fun HomeSongs(
                     ) { state ->
                         if (state) {
                             val focusRequester = remember { FocusRequester() }
+                            var wasFocused by remember { mutableStateOf(false) }
 
                             LaunchedEffect(Unit) {
                                 focusRequester.requestFocus()
@@ -193,9 +194,10 @@ fun HomeSongs(
                                 modifier = Modifier
                                     .focusRequester(focusRequester)
                                     .onFocusChanged {
-                                        if (!it.hasFocus) {
+                                        if (it.hasFocus) wasFocused = true
+                                        else if (wasFocused) {
                                             keyboardController?.hide()
-                                            if (filter?.isBlank() == true) {
+                                            if (filter.isNullOrBlank()) {
                                                 filter = null
                                                 searching = false
                                             }
@@ -247,6 +249,7 @@ fun HomeSongs(
                     modifier = Modifier
                         .hapticCombinedClickable(
                             onLongClick = {
+                                focusManager.clearFocus()
                                 keyboardController?.hide()
                                 menuState.display {
                                     InHistoryMediaItemMenu(
@@ -257,6 +260,7 @@ fun HomeSongs(
                                 }
                             },
                             onClick = {
+                                focusManager.clearFocus()
                                 keyboardController?.hide()
                                 binder?.stopRadio()
                                 binder?.player?.forcePlayAtIndex(
@@ -302,6 +306,8 @@ fun HomeSongs(
             onClick = onSearchClick,
             secondaryIcon = R.drawable.shuffle,
             onSecondaryClick = {
+                focusManager.clearFocus()
+                keyboardController?.hide()
                 if (filteredItems.isEmpty()) return@FloatingActionsContainerWithScrollToTop
                 binder?.stopRadio()
                 binder?.player?.forcePlayFromBeginning(

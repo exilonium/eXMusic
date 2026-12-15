@@ -2,6 +2,8 @@ package app.exmusic.exilonium.ui.screens.home
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import app.exmusic.compose.persist.PersistMapCleanup
 import app.exmusic.compose.routing.Route0
 import app.exmusic.compose.routing.RouteHandler
@@ -60,12 +62,19 @@ fun HomeScreen() {
         }
 
         Content {
+            val focusManager = LocalFocusManager.current
+            val keyboardController = LocalSoftwareKeyboardController.current
+
             Scaffold(
                 key = "home",
                 topIconButtonId = R.drawable.settings,
                 onTopIconButtonClick = { settingsRoute() },
                 tabIndex = UIStatePreferences.homeScreenTabIndex.coerceIn(0, 5),
-                onTabChange = { UIStatePreferences.homeScreenTabIndex = it },
+                onTabChange = {
+                    focusManager.clearFocus()
+                    keyboardController?.hide()
+                    UIStatePreferences.homeScreenTabIndex = it
+                },
                 tabColumnContent = {
                     tab(0, R.string.quick_picks, R.drawable.sparkles)
                     tab(1, R.string.songs, R.drawable.musical_notes)
