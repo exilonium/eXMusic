@@ -260,6 +260,7 @@ fun Lyrics(
                         if (currentLyrics != null) {
                             withContext(Dispatchers.Main) {
                                 lyrics = currentLyrics
+                                currentSource = LyricsRepository.currentSource(mediaId)
                                 error = !hasFixed && (!shouldShowSynchronizedLyrics || !hasSynced)
                             }
                         }
@@ -269,8 +270,12 @@ fun Lyrics(
                             isWordSyncedEnabled &&
                             !isWordSynced &&
                             !isManuallyPickedSynced
-                        val needsFetch = (!shouldUpdateLyrics && currentLyrics == null) ||
-                            (shouldUpdateLyrics && (missingLyrics || missingWordSync))
+                        val isManualSource = currentLyrics != null &&
+                            LyricsRepository.hasManualSource(mediaId)
+                        val needsFetch = !isManualSource && (
+                            (!shouldUpdateLyrics && currentLyrics == null) ||
+                                (shouldUpdateLyrics && (missingLyrics || missingWordSync))
+                            )
 
                         if (!needsFetch) return@collect
 
@@ -1382,6 +1387,7 @@ private fun BoxScope.LyricsOverlayControls(
                                         text = stringResource(R.string.refetch_lyrics),
                                         enabled = lyrics != null,
                                         onClick = runMenuAction {
+                                            LyricsRepository.clearManualSource(mediaId)
                                             transaction {
                                                 runCatching {
                                                     ensureSongInserted()

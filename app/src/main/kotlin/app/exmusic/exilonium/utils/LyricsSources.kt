@@ -141,12 +141,19 @@ object LyricsRepository {
 
     private val cachedBySong = ConcurrentHashMap<String, ConcurrentHashMap<LyricsSource, String>>()
     private val currentSources = ConcurrentHashMap<String, LyricsSource>()
+    private val manualSourceMediaIds = ConcurrentHashMap.newKeySet<String>()
     private val statesBySong = ConcurrentHashMap<String, MutableStateFlow<Map<LyricsSource, LyricsProviderState>>>()
 
     fun providerStatesFlow(mediaId: String): StateFlow<Map<LyricsSource, LyricsProviderState>> =
         statesBySong.getOrPut(mediaId) { MutableStateFlow(emptyMap()) }.asStateFlow()
 
     fun currentSource(mediaId: String): LyricsSource? = currentSources[mediaId]
+
+    fun hasManualSource(mediaId: String): Boolean = mediaId in manualSourceMediaIds
+
+    fun clearManualSource(mediaId: String) {
+        manualSourceMediaIds.remove(mediaId)
+    }
 
     private fun toResult(source: LyricsSource, raw: String): Result =
         if (source == LyricsSource.YOUTUBE_MUSIC) Result(fixed = raw, synced = null, source = source)
@@ -168,6 +175,7 @@ object LyricsRepository {
     ): Result? = withContext(Dispatchers.IO) {
         cachedBySong[mediaId]?.get(source)?.let { cached ->
             currentSources[mediaId] = source
+            manualSourceMediaIds.add(mediaId)
             return@withContext toResult(source, cached)
         }
 
@@ -187,6 +195,7 @@ object LyricsRepository {
         cachedBySong.getOrPut(mediaId) { ConcurrentHashMap() }[source] = raw
         updateProviderState(mediaId, source, LyricsProviderState.FOUND)
         currentSources[mediaId] = source
+        manualSourceMediaIds.add(mediaId)
         toResult(source, raw)
     }
 
