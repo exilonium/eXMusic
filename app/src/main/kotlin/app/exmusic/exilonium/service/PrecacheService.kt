@@ -66,6 +66,19 @@ private val coroutineScope = CoroutineScope(
 private val mutableDownloadState = MutableStateFlow(false)
 val downloadState = mutableDownloadState.asStateFlow()
 
+private val downloadQueue =
+    Channel<DownloadManager>(onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+@kotlin.OptIn(FlowPreview::class)
+private val progressUpdaterJob = coroutineScope.launch {
+    downloadQueue
+        .receiveAsFlow()
+        .debounce(100.milliseconds)
+        .collect { downloadManager ->
+            mutableDownloadState.update { !downloadManager.isIdle }
+        }
+}
+
 private const val DOWNLOAD_NOTIFICATION_UPDATE_INTERVAL = 1000L // default
 private const val DOWNLOAD_WORK_NAME = "precacher-work"
 
@@ -77,9 +90,6 @@ class PrecacheService : DownloadService(
     /* channelNameResourceId                = */ R.string.pre_cache,
     /* channelDescriptionResourceId         = */ 0
 ) {
-    private val downloadQueue =
-        Channel<DownloadManager>(onBufferOverflow = BufferOverflow.DROP_OLDEST)
-
     private val downloadNotificationHelper by lazy {
         DownloadNotificationHelper(
             /* context = */ this,
@@ -137,10 +147,6 @@ class PrecacheService : DownloadService(
     private var bound = false
     private var binder: PlayerService.Binder? = null
 
-    private var progressUpdaterJob: Job? = null
-    private val queuedIds = ConcurrentHashMap.newKeySet<String>()
-    private val completedIds = ConcurrentHashMap.newKeySet<String>()
-
     private fun ensureSongLabel(mediaId: String) {
         if (songLabels.containsKey(mediaId)) return
         coroutineScope.launch {
@@ -176,16 +182,6 @@ class PrecacheService : DownloadService(
                 toast(getString(R.string.error_pre_cache))
                 error("PlayerService failed to start, crashing...")
             }
-        }
-
-        progressUpdaterJob?.cancel()
-        progressUpdaterJob = coroutineScope.launch {
-            downloadQueue
-                .receiveAsFlow()
-                .debounce(100.milliseconds)
-                .collect { downloadManager ->
-                    mutableDownloadState.update { !downloadManager.isIdle }
-                }
         }
 
         return DownloadManager(
@@ -299,7 +295,6 @@ class PrecacheService : DownloadService(
     override fun onDestroy() {
         super.onDestroy()
 
-        progressUpdaterJob?.cancel()
         runCatching {
             if (bound) unbindService(serviceConnection)
         }.let { }
@@ -310,6 +305,8 @@ class PrecacheService : DownloadService(
 
     companion object {
         private val songLabels = ConcurrentHashMap<String, String>()
+        private val queuedIds = ConcurrentHashMap.newKeySet<String>()
+        private val completedIds = ConcurrentHashMap.newKeySet<String>()
 
         private fun formatSongLabel(title: String?, artist: String?): String? =
             listOfNotNull(
