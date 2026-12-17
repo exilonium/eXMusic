@@ -124,7 +124,6 @@ import app.exmusic.exilonium.utils.timer
 import app.exmusic.exilonium.utils.toast
 import app.exmusic.providers.innertube.Innertube
 import app.exmusic.providers.innertube.InvalidHttpCodeException
-import app.exmusic.providers.innertube.PlayerJs
 import app.exmusic.providers.innertube.VisitorData
 import app.exmusic.providers.innertube.models.NavigationEndpoint
 import app.exmusic.providers.innertube.models.bodies.PlayerBody
@@ -139,6 +138,7 @@ import app.exmusic.providers.innertube.requests.markPlaybackFailure
 import app.exmusic.providers.innertube.requests.playback
 import app.exmusic.providers.innertube.requests.player
 import app.exmusic.providers.innertube.requests.searchPage
+import app.exmusic.providers.innertube.requests.servesBytes
 import app.exmusic.providers.innertube.utils.from
 import app.exmusic.providers.sponsorblock.SponsorBlock
 import app.exmusic.providers.sponsorblock.models.Action
@@ -153,7 +153,6 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -203,7 +202,8 @@ data class StreamMeta(
      * Which YouTube client handed out the URL, so that one refused later can be skipped when the
      * song is resolved again.
      */
-    val clientKey: String? = null
+    val clientKey: String? = null,
+    val isZemer: Boolean = false
 )
 
 /**
@@ -220,7 +220,8 @@ private data class ResolvedStream(
     val approxDurationMs: Long?,
     val validUntil: Instant?,
     val headers: Map<String, String> = emptyMap(),
-    val clientKey: String? = null
+    val clientKey: String? = null,
+    val isZemer: Boolean = false
 )
 
 @get:OptIn(UnstableApi::class)
@@ -1551,7 +1552,6 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
         @Volatile
         private var databaseProvider: StandaloneDatabaseProvider? = null
-        private val cipherRefreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         fun createDatabaseProvider(context: Context): StandaloneDatabaseProvider =
             databaseProvider ?: synchronized(this) {
@@ -1684,17 +1684,30 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             return response
         }
 
-        private suspend fun resolveFromZemerCipher(context: Context, mediaId: String): ResolvedStream {
-            ensureZemerCipherInitialized(context)
+        private suspend fun buildZemerStreamUri(
+            mediaId: String,
+            format: app.exmusic.providers.innertube.models.PlayerResponse.StreamingData.AdaptiveFormat,
+            cpn: String?,
+            streamingDataPoToken: String?
+        ): Uri {
+            val baseUrl = format.signatureCipher
+                ?.let { CipherDeobfuscator.deobfuscateStreamUrl(it, mediaId) }
+                ?: format.url
+                ?: throw UnplayableException()
+            val resolvedUrl = CipherDeobfuscator.transformNParamInUrl(baseUrl)
 
-            val webContext = app.exmusic.providers.innertube.models.Context.DefaultWeb
-            val sts = CipherDeobfuscator.signatureTimestamp()?.toString()
-                ?: PlayerJs.signatureTimestamp()
-            val visitorData = VisitorData.get()
-            val poToken = if (visitorData == VisitorData.FALLBACK) null else runCatching {
-                PoTokenGenerator.getWebClientPoToken(mediaId, visitorData)
-            }.getOrNull()
+            return resolvedUrl.toUri().buildUpon().apply {
+                cpn?.let { appendQueryParameter("cpn", it) }
+                streamingDataPoToken?.let { appendQueryParameter("pot", it) }
+            }.build()
+        }
 
+        private suspend fun resolveZemerClient(
+            webContext: app.exmusic.providers.innertube.models.Context,
+            mediaId: String,
+            sts: String?,
+            poToken: com.zemer.cipher.potoken.PoTokenResult?
+        ): ResolvedStream {
             val response = fetchZemerPlayerResponse(
                 webContext = webContext,
                 mediaId = mediaId,
@@ -1704,16 +1717,17 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
             val streamingData = response.streamingData ?: throw UnplayableException()
             val format = streamingData.highestQualityFormat ?: throw UnplayableException()
-            val baseUrl = format.signatureCipher
-                ?.let { CipherDeobfuscator.deobfuscateStreamUrl(it, mediaId) }
-                ?: format.url
-                ?: throw UnplayableException()
-            val resolvedUrl = CipherDeobfuscator.transformNParamInUrl(baseUrl)
+            val headers = webContext.client.streamHeaders
+            val streamingPot = poToken?.streamingDataPoToken
 
-            val uri = resolvedUrl.toUri().buildUpon().apply {
-                response.cpn?.let { appendQueryParameter("cpn", it) }
-                poToken?.streamingDataPoToken?.let { appendQueryParameter("pot", it) }
-            }.build()
+            var uri = buildZemerStreamUri(mediaId, format, response.cpn, streamingPot)
+            if (!Innertube.servesBytes(uri.toString(), headers)) {
+                val configChanged = runCatching { CipherDeobfuscator.onStreamRejected() }.getOrDefault(false)
+                if (!configChanged) throw UnplayableException()
+
+                uri = buildZemerStreamUri(mediaId, format, response.cpn, streamingPot)
+                if (!Innertube.servesBytes(uri.toString(), headers)) throw UnplayableException()
+            }
 
             return ResolvedStream(
                 uri = uri,
@@ -1727,9 +1741,37 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 validUntil = streamingData.expiresInSeconds
                     ?.seconds
                     ?.let { Clock.System.now() + it },
-                headers = webContext.client.streamHeaders,
-                clientKey = webContext.client.id
+                headers = headers,
+                isZemer = true
             )
+        }
+
+        private suspend fun resolveFromZemerCipher(context: Context, mediaId: String): ResolvedStream {
+            ensureZemerCipherInitialized(context)
+
+            val sts = CipherDeobfuscator.signatureTimestamp()?.toString()
+            val visitorData = VisitorData.get()
+            val poToken = if (visitorData == VisitorData.FALLBACK) null else runCatching {
+                PoTokenGenerator.getWebClientPoToken(mediaId, visitorData)
+            }.getOrNull()
+
+            val clients = listOf(
+                app.exmusic.providers.innertube.models.Context.DefaultWeb,
+                app.exmusic.providers.innertube.models.Context.DefaultTvSimply
+            )
+
+            var lastError: Throwable? = null
+            for (client in clients) {
+                runCatching {
+                    resolveZemerClient(client, mediaId, sts, poToken)
+                }.onSuccess { return it }.onFailure { error ->
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    lastError?.let(error::addSuppressed)
+                    lastError = error
+                }
+            }
+
+            throw lastError ?: UnplayableException()
         }
 
         private suspend fun resolveFromYouTubeMusic(mediaId: String): ResolvedStream {
@@ -1904,7 +1946,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                     val meta = StreamMeta(
                         contentLength = stream.contentLength,
                         headers = stream.headers,
-                        clientKey = stream.clientKey
+                        clientKey = stream.clientKey,
+                        isZemer = stream.isZemer
                     )
 
                     uriCache.push(
@@ -1937,13 +1980,17 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                     dataSpec.key
                         ?.removePrefix("https://youtube.com/watch?v=")
                         ?.let { mediaId ->
-                            val clientKey = uriCache[mediaId]?.meta?.clientKey
-                            if (clientKey != null) {
-                                Innertube.markPlaybackFailure(videoId = mediaId, clientKey = clientKey)
-                            } else {
-                                // Self-heal stale player.js / cipher config when a Zemer stream 403s
-                                cipherRefreshScope.launch {
-                                    runCatching { CipherDeobfuscator.onStreamRejected() }.let { }
+                            val meta = uriCache[mediaId]?.meta
+                            when {
+                                meta?.clientKey != null -> {
+                                    Innertube.markPlaybackFailure(videoId = mediaId, clientKey = meta.clientKey)
+                                }
+
+                                meta?.isZemer == true -> {
+                                    // Self-heal stale player.js / cipher config before retrying
+                                    runBlocking {
+                                        runCatching { CipherDeobfuscator.onStreamRejected() }
+                                    }
                                 }
                             }
                         }

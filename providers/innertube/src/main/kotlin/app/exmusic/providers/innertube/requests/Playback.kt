@@ -86,7 +86,7 @@ fun Innertube.markPlaybackFailure(videoId: String, clientKey: String) {
  *
  * Unknown counts as playable: a probe that times out says more about the network than the URL.
  */
-private suspend fun Innertube.servesBytes(url: String, headers: Map<String, String>): Boolean =
+suspend fun Innertube.servesBytes(url: String, headers: Map<String, String>): Boolean =
     runCatchingCancellable {
         probeClient.prepareGet(url) {
             headers.forEach { (name, value) -> header(name, value) }

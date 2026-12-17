@@ -129,7 +129,7 @@ data class Context(
             client = Client(
                 clientId = 67,
                 clientName = "WEB_REMIX",
-                clientVersion = "1.20260114.03.00",
+                clientVersion = "1.20260707.12.00",
                 platform = "DESKTOP",
                 userAgent = UserAgents.DESKTOP,
                 referer = "https://music.youtube.com/",
@@ -172,6 +172,19 @@ data class Context(
                 clientVersion = "7.20260114.12.00",
                 platform = "TV",
                 userAgent = UserAgents.TV,
+                referer = "https://www.youtube.com/",
+                music = false
+            )
+        )
+
+        val DefaultTvSimply get() = Context(
+            client = Client(
+                clientId = 75,
+                clientName = "TVHTML5_SIMPLY",
+                clientVersion = "1.0",
+                platform = "TV",
+                userAgent = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold " +
+                    "(unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)",
                 referer = "https://www.youtube.com/",
                 music = false
             )
