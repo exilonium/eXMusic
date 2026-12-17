@@ -105,7 +105,7 @@ object VisitorData {
     private suspend fun mint(): String? = runCatching {
         val body = Innertube.baseClient.get(SW_JS_DATA).bodyAsText()
 
-        json.parseToJsonElement(body.drop(XSSI_PREFIX_LENGTH)).findVisitorData()
+        json.parseToJsonElement(body.substring(XSSI_PREFIX_LENGTH)).findVisitorData()
     }.getOrElse {
         Innertube.logger.warn("Could not mint a visitor id: ${it.message}")
         null

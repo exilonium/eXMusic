@@ -3,12 +3,11 @@ package app.exmusic.providers.kugou
 import app.exmusic.providers.kugou.models.DownloadLyricsResponse
 import app.exmusic.providers.kugou.models.SearchLyricsResponse
 import app.exmusic.providers.kugou.models.SearchSongResponse
+import app.exmusic.providers.utils.SharedJson
 import app.exmusic.providers.utils.runCatchingCancellable
-import io.ktor.client.HttpClient
+import app.exmusic.providers.utils.sharedHttpClient
 import io.ktor.client.call.body
-import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.BrowserUserAgent
-import io.ktor.client.plugins.compression.ContentEncoding
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.get
@@ -16,31 +15,20 @@ import io.ktor.client.request.parameter
 import io.ktor.http.ContentType
 import io.ktor.http.encodeURLParameter
 import io.ktor.serialization.kotlinx.json.json
-import kotlinx.serialization.json.Json
 import kotlin.io.encoding.Base64
+import kotlin.math.abs
 
 object KuGou {
     private val client by lazy {
-        HttpClient(OkHttp) {
+        sharedHttpClient.config {
             BrowserUserAgent()
 
             expectSuccess = true
 
             install(ContentNegotiation) {
-                val feature = Json {
-                    ignoreUnknownKeys = true
-                    explicitNulls = false
-                    encodeDefaults = true
-                }
-
-                json(feature)
-                json(feature, ContentType.Text.Html)
-                json(feature, ContentType.Text.Plain)
-            }
-
-            install(ContentEncoding) {
-                gzip()
-                deflate()
+                json(SharedJson)
+                json(SharedJson, ContentType.Text.Html)
+                json(SharedJson, ContentType.Text.Plain)
             }
 
             defaultRequest {
@@ -53,24 +41,19 @@ object KuGou {
         val keyword = keyword(artist, title)
         val infoByKeyword = searchSong(keyword)
 
-        if (infoByKeyword.isNotEmpty()) {
-            var tolerance = 0
-
-            while (tolerance <= 5) {
-                for (info in infoByKeyword) {
-                    if (info.duration >= duration - tolerance && info.duration <= duration + tolerance) {
-                        searchLyricsByHash(info.hash).firstOrNull()?.let { candidate ->
-                            return@runCatchingCancellable downloadLyrics(
-                                candidate.id,
-                                candidate.accessKey
-                            ).normalize()
-                        }
-                    }
+        infoByKeyword
+            .asSequence()
+            .filter { abs(it.duration - duration) <= 5 }
+            .sortedBy { abs(it.duration - duration) }
+            .distinctBy { it.hash }
+            .forEach { info ->
+                searchLyricsByHash(info.hash).firstOrNull()?.let { candidate ->
+                    return@runCatchingCancellable downloadLyrics(
+                        candidate.id,
+                        candidate.accessKey
+                    ).normalize()
                 }
-
-                tolerance++
             }
-        }
 
         searchLyricsByKeyword(keyword).firstOrNull()?.let { candidate ->
             return@runCatchingCancellable downloadLyrics(

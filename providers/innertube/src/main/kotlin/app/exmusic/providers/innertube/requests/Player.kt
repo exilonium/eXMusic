@@ -39,7 +39,7 @@ private suspend fun Innertube.tryContexts(
                     parameter("t", generateNonceSuspend(12))
                     header("X-Goog-Api-Format-Version", "2")
                     parameter("id", body.videoId)
-                }.body<PlayerResponse>().also { logger.info("Got $it") }
+                }.body<PlayerResponse>()
             }
         }
             ?.getOrNull()

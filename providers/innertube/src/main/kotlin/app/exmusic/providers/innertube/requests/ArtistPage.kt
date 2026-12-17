@@ -34,27 +34,21 @@ suspend fun Innertube.artistPage(body: BrowseBody) = runCatchingCancellable {
         }
     }
 
-    suspend fun findSectionByTitle(text: String) = response
-        .contents
+    fun BrowseResponse.findSection(vararg titles: String) = contents
         ?.singleColumnBrowseResultsRenderer
         ?.tabs
         ?.get(0)
         ?.tabRenderer
         ?.content
         ?.sectionListRenderer
-        ?.findSectionByTitle(text) ?: responseNoLang.await()
-        .contents
-        ?.singleColumnBrowseResultsRenderer
-        ?.tabs
-        ?.get(0)
-        ?.tabRenderer
-        ?.content
-        ?.sectionListRenderer
-        ?.findSectionByTitle(text)
+        ?.let { renderer -> titles.firstNotNullOfOrNull { renderer.findSectionByTitle(it) } }
+
+    suspend fun findSectionByTitle(vararg titles: String) =
+        response.findSection(*titles) ?: responseNoLang.await().findSection(*titles)
 
     val songsSection = findSectionByTitle("Songs")?.musicShelfRenderer
     val albumsSection = findSectionByTitle("Albums")?.musicCarouselShelfRenderer
-    val singlesSection = (findSectionByTitle("Singles & EPs") ?: findSectionByTitle("Singles"))
+    val singlesSection = findSectionByTitle("Singles & EPs", "Singles")
         ?.musicCarouselShelfRenderer
 
     Innertube.ArtistPage(

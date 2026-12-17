@@ -2,10 +2,10 @@ package app.exmusic.providers.lrclib
 
 import app.exmusic.providers.lrclib.models.Track
 import app.exmusic.providers.lrclib.models.bestMatchingFor
+import app.exmusic.providers.utils.LenientJson
 import app.exmusic.providers.utils.runCatchingCancellable
-import io.ktor.client.HttpClient
+import app.exmusic.providers.utils.sharedHttpClient
 import io.ktor.client.call.body
-import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.UserAgent
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
@@ -13,8 +13,6 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.serialization.kotlinx.json.json
-import kotlinx.coroutines.CancellationException
-import kotlinx.serialization.json.Json
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -24,14 +22,9 @@ private const val AGENT = "eXMusic (https://github.com/exilonium/exmusic)"
 
 object LrcLib {
     private val client by lazy {
-        HttpClient(CIO) {
+        sharedHttpClient.config {
             install(ContentNegotiation) {
-                json(
-                    Json {
-                        isLenient = true
-                        ignoreUnknownKeys = true
-                    }
-                )
+                json(LenientJson)
             }
 
             defaultRequest {
@@ -137,42 +130,34 @@ object LrcParser {
         ) : Line
     }
 
-    private fun <T> Result<T>.handleError(logging: Boolean) = onFailure {
-        when {
-            it is CancellationException -> throw it
-            logging -> it.printStackTrace()
-        }
-    }
-
     fun parse(
         raw: String,
-        logging: Boolean = false
-    ) = raw.lines().mapNotNull { line ->
-        line.substringBefore('#').trim().takeIf { it.isNotBlank() }
-    }.map { line ->
-        runCatching {
-            val results = lyricRegex.find(line)?.groups ?: error("Invalid lyric")
-            val (minutes, seconds, millis, lyric) = results.drop(1).take(4).mapNotNull { it?.value }
-            val duration = minutes.toInt().minutes +
-                seconds.toInt().seconds +
-                millis.padEnd(length = 3, padChar = '0').toInt().milliseconds
+        @Suppress("UNUSED_PARAMETER") logging: Boolean = false
+    ) = raw.lineSequence()
+        .mapNotNull { line -> line.substringBefore('#').trim().takeIf { it.isNotBlank() } }
+        .map { line ->
+            lyricRegex.matchEntire(line)?.let { match ->
+                val (minutes, seconds, millis, lyric) = match.destructured
+                val duration = minutes.toInt().minutes +
+                    seconds.toInt().seconds +
+                    millis.padEnd(length = 3, padChar = '0').toInt().milliseconds
 
-            Line.Lyric(
-                timestamp = duration.inWholeMilliseconds,
-                line = lyric.trim(),
-                raw = line
-            )
-        }.handleError(logging).recoverCatching {
-            val results = metadataRegex.find(line)?.groups ?: error("Invalid metadata")
-            val (key, value) = results.drop(1).take(2).mapNotNull { it?.value }
-
-            Line.Metadata(
-                key = key.trim(),
-                value = value.trim(),
-                raw = line
-            )
-        }.handleError(logging).getOrDefault(Line.Invalid)
-    }.takeIf { lrc -> lrc.isNotEmpty() && !lrc.all { it == Line.Invalid } }
+                Line.Lyric(
+                    timestamp = duration.inWholeMilliseconds,
+                    line = lyric.trim(),
+                    raw = line
+                )
+            } ?: metadataRegex.matchEntire(line)?.let { match ->
+                val (key, value) = match.destructured
+                Line.Metadata(
+                    key = key.trim(),
+                    value = value.trim(),
+                    raw = line
+                )
+            } ?: Line.Invalid
+        }
+        .toList()
+        .takeIf { lrc -> lrc.isNotEmpty() && !lrc.all { it == Line.Invalid } }
 
     @Suppress("unused")
     data class LrcFile(
