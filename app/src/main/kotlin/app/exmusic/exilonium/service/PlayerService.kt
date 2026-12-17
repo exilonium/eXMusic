@@ -1688,7 +1688,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             val sts = CipherDeobfuscator.signatureTimestamp()?.toString()
                 ?: PlayerJs.signatureTimestamp()
             val poToken = runCatching {
-                PoTokenGenerator.getWebClientPoToken(mediaId, VisitorData.peek())
+                PoTokenGenerator.getWebClientPoToken(mediaId, VisitorData.get())
             }.getOrNull()
 
             val response = fetchZemerPlayerResponse(
