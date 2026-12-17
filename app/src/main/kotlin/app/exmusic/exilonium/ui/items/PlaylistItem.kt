@@ -79,6 +79,13 @@ fun PlaylistItem(
     alternative = alternative
 )
 
+private val QUAD_ALIGNMENTS = listOf(
+    Alignment.TopStart,
+    Alignment.TopEnd,
+    Alignment.BottomStart,
+    Alignment.BottomEnd
+)
+
 @Composable
 fun PlaylistItem(
     playlist: PlaylistPreview,
@@ -87,7 +94,7 @@ fun PlaylistItem(
     alternative: Boolean = false
 ) {
     val thumbnailSizePx = thumbnailSize.px
-    val thumbnails by remember {
+    val thumbnails by remember(playlist.playlist.id, playlist.thumbnail) {
         playlist.thumbnail?.let { flowOf(listOf(it)) }
             ?: Database
                 .playlistThumbnailUrls(playlist.playlist.id)
@@ -99,18 +106,13 @@ fun PlaylistItem(
 
     PlaylistItem(
         thumbnailContent = {
-            if (thumbnails.toSet().size == 1) AsyncImage(
+            if (thumbnails.isNotEmpty() && thumbnails.all { thumb -> thumb == thumbnails[0] }) AsyncImage(
                 model = thumbnails.first().thumbnail(thumbnailSizePx),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = it
             ) else Box(modifier = it.fillMaxSize()) {
-                listOf(
-                    Alignment.TopStart,
-                    Alignment.TopEnd,
-                    Alignment.BottomStart,
-                    Alignment.BottomEnd
-                ).forEachIndexed { index, alignment ->
+                QUAD_ALIGNMENTS.forEachIndexed { index, alignment ->
                     AsyncImage(
                         model = thumbnails.getOrNull(index),
                         contentDescription = null,

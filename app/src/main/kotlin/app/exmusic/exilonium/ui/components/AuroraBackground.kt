@@ -98,6 +98,7 @@ fun AuroraBackground(
 
         val request = ImageRequest.Builder(context)
             .data(artworkUri.thumbnail(PALETTE_THUMBNAIL_SIZE))
+            .size(PALETTE_THUMBNAIL_SIZE)
             .allowHardware(false)
             .scale(Scale.FILL)
             .build()

@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +38,8 @@ import app.exmusic.exilonium.utils.secondary
 import app.exmusic.exilonium.utils.semiBold
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+
+private val BULLET_PREFIX_REGEX = Regex("""^[\*\-•]\s*""")
 
 @Composable
 fun UpdateDialog(
@@ -82,19 +85,26 @@ fun UpdateDialog(
 
                     if (changelog.isNotEmpty()) {
                         Spacer(Modifier.height(12.dp))
+                        val parsedLines = remember(changelog) {
+                            changelog.map { rawLine ->
+                                val isBullet = rawLine.startsWith("*") ||
+                                    rawLine.startsWith("-") ||
+                                    rawLine.startsWith("•")
+                                val text = (if (isBullet) {
+                                    rawLine.replaceFirst(BULLET_PREFIX_REGEX, "")
+                                } else {
+                                    rawLine
+                                }).replace("**", "").replace("`", "")
+                                isBullet to text
+                            }
+                        }
                         Column(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 8.dp)
                         ) {
-                            changelog.forEach { rawLine ->
-                                val isBullet = listOf("*", "-", "•").any { rawLine.startsWith(it) }
-                                val text = (if (isBullet) {
-                                    rawLine.replaceFirst(Regex("""^[\*\-•]\s*"""), "")
-                                } else {
-                                    rawLine
-                                }).replace("**", "").replace("`", "")
+                            parsedLines.forEach { (isBullet, text) ->
 
                                 if (isBullet) {
                                     Row(

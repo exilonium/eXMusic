@@ -65,9 +65,15 @@ fun Player?.positionAndDurationState(
     var state by remember {
         mutableStateOf(this?.let { currentPosition to duration } ?: (0L to 1L))
     }
+    var isPlaying by remember(this) { mutableStateOf(this?.isPlaying == true) }
 
     DisposableListener {
         object : Player.Listener {
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+                state = player.currentPosition to player.duration
+            }
+
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 state = player.currentPosition to state.second
             }
@@ -83,7 +89,8 @@ fun Player?.positionAndDurationState(
         }
     }
 
-    LaunchedEffect(this) {
+    LaunchedEffect(this, isPlaying) {
+        if (!isPlaying) return@LaunchedEffect
         while (isActive) {
             delay(delay)
             this@positionAndDurationState?.run {

@@ -124,7 +124,11 @@ fun PipedPlaylistSongList(
                     }
                 }
 
-                itemsIndexed(items = playlist?.videos ?: emptyList()) { index, song ->
+                itemsIndexed(
+                    items = playlist?.videos ?: emptyList(),
+                    key = { index, song -> "${song.id}:$index" },
+                    contentType = { _, _ -> "song" }
+                ) { index, song ->
                     song.asMediaItem?.let { mediaItem ->
                         SongItem(
                             song = mediaItem,

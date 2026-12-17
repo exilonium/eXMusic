@@ -391,7 +391,7 @@ fun Queue(
                                 .let {
                                     if (PlayerPreferences.horizontalSwipeToRemoveItem && !isPlayingThisMediaItem)
                                         it.swipeToClose(
-                                            key = windows,
+                                            key = window.uid,
                                             delay = 100.milliseconds,
                                             requireUnconsumed = true
                                         ) {
