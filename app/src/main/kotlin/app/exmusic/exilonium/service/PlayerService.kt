@@ -153,6 +153,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -1549,6 +1550,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
         @Volatile
         private var databaseProvider: StandaloneDatabaseProvider? = null
+        private val cipherRefreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         fun createDatabaseProvider(context: Context): StandaloneDatabaseProvider =
             databaseProvider ?: synchronized(this) {
@@ -1687,8 +1689,9 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             val webContext = app.exmusic.providers.innertube.models.Context.DefaultWeb
             val sts = CipherDeobfuscator.signatureTimestamp()?.toString()
                 ?: PlayerJs.signatureTimestamp()
-            val poToken = runCatching {
-                PoTokenGenerator.getWebClientPoToken(mediaId, VisitorData.get())
+            val visitorData = VisitorData.get()
+            val poToken = if (visitorData == VisitorData.FALLBACK) null else runCatching {
+                PoTokenGenerator.getWebClientPoToken(mediaId, visitorData)
             }.getOrNull()
 
             val response = fetchZemerPlayerResponse(
@@ -1933,8 +1936,14 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                     dataSpec.key
                         ?.removePrefix("https://youtube.com/watch?v=")
                         ?.let { mediaId ->
-                            uriCache[mediaId]?.meta?.clientKey?.let {
-                                Innertube.markPlaybackFailure(videoId = mediaId, clientKey = it)
+                            val clientKey = uriCache[mediaId]?.meta?.clientKey
+                            if (clientKey != null) {
+                                Innertube.markPlaybackFailure(videoId = mediaId, clientKey = clientKey)
+                            } else {
+                                // Self-heal stale player.js / cipher config when a Zemer stream 403s
+                                cipherRefreshScope.launch {
+                                    runCatching { CipherDeobfuscator.onStreamRejected() }.let { }
+                                }
                             }
                         }
                 }
