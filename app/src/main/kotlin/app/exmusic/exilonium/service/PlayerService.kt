@@ -237,6 +237,9 @@ private const val LOOP_ACTION = "app.exmusic.exilonium.LOOP"
 class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListener.Callback {
     private lateinit var mediaSession: MediaSession
     private lateinit var cacheDeferred: Deferred<Cache>
+
+    @Volatile
+    private var resolvedCache: Cache? = null
     private lateinit var cache: Cache
     private lateinit var player: ExoPlayer
 
@@ -365,7 +368,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             Cache::class.java.classLoader,
             arrayOf(Cache::class.java)
         ) { _, method, args ->
-            val resolved = runBlocking { deferred.await() }
+            val resolved = resolvedCache ?: runBlocking { deferred.await() }.also { resolvedCache = it }
             try {
                 method.invoke(resolved, *(args ?: emptyArray()))
             } catch (e: InvocationTargetException) {
@@ -1550,7 +1553,15 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         private const val DEFAULT_CACHE_DIRECTORY = "exoplayer"
         private const val DEFAULT_CHUNK_LENGTH = 512 * 1024L
 
-        fun createDatabaseProvider(context: Context) = StandaloneDatabaseProvider(context)
+        @Volatile
+        private var databaseProvider: StandaloneDatabaseProvider? = null
+
+        fun createDatabaseProvider(context: Context): StandaloneDatabaseProvider =
+            databaseProvider ?: synchronized(this) {
+                databaseProvider ?: StandaloneDatabaseProvider(context.applicationContext).also {
+                    databaseProvider = it
+                }
+            }
         fun createCache(
             context: Context,
             directoryName: String = DEFAULT_CACHE_DIRECTORY,
@@ -1600,7 +1611,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
          * Resolves a stream according to [source], falling back to Zemer Cipher or yt-dlp when
          * YouTube Music could not produce a playable URL and the user allows it.
          */
-        private fun resolveStream(
+        private suspend fun resolveStream(
             context: Context,
             mediaId: String,
             source: PlayerPreferences.StreamSource
@@ -1643,26 +1654,24 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             }
         }
 
-        private fun fetchZemerPlayerResponse(
+        private suspend fun fetchZemerPlayerResponse(
             webContext: app.exmusic.providers.innertube.models.Context,
             mediaId: String,
             sts: String?
         ): app.exmusic.providers.innertube.models.PlayerResponse {
-            val response = runBlocking(Dispatchers.IO) {
-                Innertube.player(
-                    body = PlayerBody(
-                        context = webContext,
-                        videoId = mediaId,
-                        playbackContext = sts?.let {
-                            PlayerBody.PlaybackContext(
-                                PlayerBody.PlaybackContext.ContentPlaybackContext(signatureTimestamp = it)
-                            )
-                        }
-                    ),
-                    checkIsValid = false,
-                    contexts = listOf(webContext)
-                )
-            }?.getOrElse { throw it.asPlaybackException() } ?: throw UnplayableException()
+            val response = Innertube.player(
+                body = PlayerBody(
+                    context = webContext,
+                    videoId = mediaId,
+                    playbackContext = sts?.let {
+                        PlayerBody.PlaybackContext(
+                            PlayerBody.PlaybackContext.ContentPlaybackContext(signatureTimestamp = it)
+                        )
+                    }
+                ),
+                checkIsValid = false,
+                contexts = listOf(webContext)
+            )?.getOrElse { throw it.asPlaybackException() } ?: throw UnplayableException()
 
             when (val status = response.playabilityStatus?.status) {
                 "OK" -> Unit
@@ -1674,30 +1683,25 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             return response
         }
 
-        private fun resolveFromZemerCipher(context: Context, mediaId: String): ResolvedStream {
+        private suspend fun resolveFromZemerCipher(context: Context, mediaId: String): ResolvedStream {
             ensureZemerCipherInitialized(context)
 
             val webContext = app.exmusic.providers.innertube.models.Context.DefaultWeb
-            val (sts, poToken) = runBlocking(Dispatchers.IO) {
-                val timestamp = CipherDeobfuscator.signatureTimestamp()?.toString()
-                    ?: PlayerJs.signatureTimestamp()
-                val pot = runCatching {
-                    PoTokenGenerator().getWebClientPoToken(mediaId, VisitorData.peek())
-                }.getOrNull()
-                timestamp to pot
-            }
+            val sts = CipherDeobfuscator.signatureTimestamp()?.toString()
+                ?: PlayerJs.signatureTimestamp()
+            val poToken = runCatching {
+                PoTokenGenerator.getWebClientPoToken(mediaId, VisitorData.peek())
+            }.getOrNull()
 
             val response = fetchZemerPlayerResponse(webContext, mediaId, sts)
 
             val streamingData = response.streamingData ?: throw UnplayableException()
             val format = streamingData.highestQualityFormat ?: throw UnplayableException()
-            val resolvedUrl = runBlocking(Dispatchers.IO) {
-                val baseUrl = format.signatureCipher
-                    ?.let { CipherDeobfuscator.deobfuscateStreamUrl(it, mediaId) }
-                    ?: format.url
-                    ?: throw UnplayableException()
-                CipherDeobfuscator.transformNParamInUrl(baseUrl)
-            }
+            val baseUrl = format.signatureCipher
+                ?.let { CipherDeobfuscator.deobfuscateStreamUrl(it, mediaId) }
+                ?: format.url
+                ?: throw UnplayableException()
+            val resolvedUrl = CipherDeobfuscator.transformNParamInUrl(baseUrl)
 
             val uri = resolvedUrl.toUri().buildUpon().apply {
                 response.cpn?.let { appendQueryParameter("cpn", it) }
@@ -1721,10 +1725,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             )
         }
 
-        private fun resolveFromYouTubeMusic(mediaId: String): ResolvedStream {
-            val playback = runBlocking(Dispatchers.IO) {
-                Innertube.playback(videoId = mediaId)
-            }?.getOrElse { throw it.asPlaybackException() } ?: throw UnplayableException()
+        private suspend fun resolveFromYouTubeMusic(mediaId: String): ResolvedStream {
+            val playback = Innertube.playback(videoId = mediaId)
+                ?.getOrElse { throw it.asPlaybackException() }
+                ?: throw UnplayableException()
 
             val uri = playback.url.toUri().let {
                 if (playback.cpn == null) it
@@ -1751,10 +1755,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             )
         }
 
-        private fun resolveFromYouTubeDl(mediaId: String): ResolvedStream {
-            val body = runBlocking(Dispatchers.IO) {
-                Innertube.player(PlayerBody(videoId = mediaId))
-            }?.getOrNull()
+        private suspend fun resolveFromYouTubeDl(mediaId: String): ResolvedStream {
+            val body = Innertube.player(PlayerBody(videoId = mediaId))?.getOrNull()
             val youtubeFormat = body?.streamingData?.highestQualityFormat
 
             // Surfacing yt-dlp's own failure rather than folding it into a mismatch, which reads
@@ -1856,15 +1858,14 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                         .withUri(cachedUri.uri)
                         .ranged(cachedUri.meta)
                 } ?: run {
-                    val stream = resolveStream(
-                        context = context,
-                        mediaId = mediaId,
-                        source = PlayerPreferences.streamSource
-                    )
-
-                    val mediaItem = runCatching {
-                        runBlocking(Dispatchers.IO) { findMediaItem(mediaId) }
-                    }.getOrNull()
+                    val (stream, mediaItem) = runBlocking(Dispatchers.IO) {
+                        val resolved = resolveStream(
+                            context = context,
+                            mediaId = mediaId,
+                            source = PlayerPreferences.streamSource
+                        )
+                        resolved to runCatching { findMediaItem(mediaId) }.getOrNull()
+                    }
 
                     val extras = mediaItem?.mediaMetadata?.extras?.songBundle
                     if (extras?.durationText == null) stream.approxDurationMs

@@ -4,15 +4,18 @@ import android.webkit.CookieManager
 import com.zemer.cipher.CipherDeobfuscator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import timber.log.Timber
 
-class PoTokenGenerator {
-    private val TAG = "PoTokenGenerator"
+object PoTokenGenerator {
+    private const val TAG = "PoTokenGenerator"
+    // Healthy cold-start (WebView spin-up + botguard JS + token gen) is ~2–5s in practice;
+    // 8s leaves slack for a slow device without making the user wait too long before the
+    // fallback chain takes over when the WebView hangs. Warm-path mints are sub-second.
+    private const val POTOKEN_TIMEOUT_MS = 8_000L
 
     private val webViewSupported by lazy { runCatching { CookieManager.getInstance() }.isSuccess }
     private var webViewBadImpl = false // whether the system has a bad WebView implementation
@@ -23,7 +26,7 @@ class PoTokenGenerator {
     private var webPoTokenSessionPot: String? = null
     private var webPoTokenGenerator: PoTokenWebView? = null
 
-    fun getWebClientPoToken(videoId: String, sessionId: String): PoTokenResult? {
+    suspend fun getWebClientPoToken(videoId: String, sessionId: String): PoTokenResult? {
         Timber.tag(TAG).d("getWebClientPoToken called: videoId=$videoId, sessionId=$sessionId")
         Timber.tag(TAG).d("WebView state: supported=$webViewSupported, badImpl=$webViewBadImpl")
         if (!webViewSupported || webViewBadImpl) {
@@ -32,31 +35,27 @@ class PoTokenGenerator {
         }
 
         return try {
-            Timber.tag(TAG).d("Calling runBlocking to generate poToken (timeout=${POTOKEN_TIMEOUT_MS}ms)...")
-            runBlocking {
-                withTimeout(POTOKEN_TIMEOUT_MS) {
-                    getWebClientPoToken(videoId, sessionId, forceRecreate = false)
-                }
+            Timber.tag(TAG).d("Generating poToken (timeout=${POTOKEN_TIMEOUT_MS}ms)...")
+            withTimeout(POTOKEN_TIMEOUT_MS) {
+                getWebClientPoToken(videoId, sessionId, forceRecreate = false)
             }
-        } catch (e: TimeoutCancellationException) {
+        } catch (_: TimeoutCancellationException) {
             // The WebView's sandboxed process can be culled by the OS (storage pressure, low
             // memory, etc.) which leaves the PoToken WebView call hung indefinitely. Cap it so
             // stream resolution can fall through to non-PoToken fallback clients instead of
             // blocking the entire playback path on the 45s init timeout.
             Timber.tag(TAG).w("poToken generation timed out after ${POTOKEN_TIMEOUT_MS}ms; proceeding without PoToken")
-            runBlocking {
-                webPoTokenGenLock.withLock {
-                    try {
-                        withContext(Dispatchers.Main) {
-                            webPoTokenGenerator?.close()
-                        }
-                    } catch (closeEx: Exception) {
-                        Timber.tag(TAG).e(closeEx, "Exception closing PoTokenWebView during timeout cleanup")
+            webPoTokenGenLock.withLock {
+                try {
+                    withContext(Dispatchers.Main) {
+                        webPoTokenGenerator?.close()
                     }
-                    webPoTokenGenerator = null
-                    webPoTokenSessionPot = null
-                    webPoTokenSessionId = null
+                } catch (closeEx: Exception) {
+                    Timber.tag(TAG).e(closeEx, "Exception closing PoTokenWebView during timeout cleanup")
                 }
+                webPoTokenGenerator = null
+                webPoTokenSessionPot = null
+                webPoTokenSessionId = null
             }
             null
         } catch (e: Exception) {
@@ -70,13 +69,6 @@ class PoTokenGenerator {
                 else -> throw e // includes PoTokenException
             }
         }
-    }
-
-    private companion object {
-        // Healthy cold-start (WebView spin-up + botguard JS + token gen) is ~2–5s in practice;
-        // 8s leaves slack for a slow device without making the user wait too long before the
-        // fallback chain takes over when the WebView hangs. Warm-path mints are sub-second.
-        const val POTOKEN_TIMEOUT_MS = 8_000L
     }
 
     /**

@@ -164,6 +164,7 @@ class ConditionalCacheDataSourceFactory(
                 source.open(dataSpec)
             }.getOrElse {
                 if (it is ReadOnlyException) {
+                    runCatching { source.close() }
                     source = createSource(upstreamDataSourceFactory)
                     source.open(dataSpec)
                 } else throw it
