@@ -28,19 +28,20 @@ import app.exmusic.exilonium.utils.forceSeekToPrevious
 import app.exmusic.exilonium.utils.intent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.cancellable
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.util.stream.IntStream
 import android.media.MediaDescription as BrowserMediaDescription
 import android.media.browse.MediaBrowser.MediaItem as BrowserMediaItem
 
 class PlayerMediaBrowserService : MediaBrowserService(), ServiceConnection {
-    private val coroutineScope = CoroutineScope(Dispatchers.IO)
+    private val coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var lastSongs = emptyList<Song>()
 
     private var bound = false
@@ -50,6 +51,7 @@ class PlayerMediaBrowserService : MediaBrowserService(), ServiceConnection {
     }
 
     override fun onDestroy() {
+        coroutineScope.cancel()
         if (bound) unbindService(this)
         super.onDestroy()
     }
@@ -78,49 +80,52 @@ class PlayerMediaBrowserService : MediaBrowserService(), ServiceConnection {
     override fun onLoadChildren(
         parentId: String,
         result: Result<MutableList<BrowserMediaItem>>
-    ) = runBlocking(Dispatchers.IO) {
-        result.sendResult(
-            when (MediaId(parentId)) {
-                MediaId.ROOT -> mutableListOf(
-                    songsBrowserMediaItem,
-                    playlistsBrowserMediaItem,
-                    albumsBrowserMediaItem
-                )
+    ) {
+        result.detach()
+        coroutineScope.launch {
+            result.sendResult(
+                when (MediaId(parentId)) {
+                    MediaId.ROOT -> mutableListOf(
+                        songsBrowserMediaItem,
+                        playlistsBrowserMediaItem,
+                        albumsBrowserMediaItem
+                    )
 
-                MediaId.SONGS ->
-                    Database
-                        .songsByPlayTimeDesc(limit = 30)
-                        .first()
-                        .also { lastSongs = it }
-                        .map { it.asBrowserMediaItem }
-                        .toMutableList()
-                        .apply {
-                            if (isNotEmpty()) add(0, shuffleBrowserMediaItem)
-                        }
+                    MediaId.SONGS ->
+                        Database
+                            .songsByPlayTimeDesc(limit = 30)
+                            .first()
+                            .also { lastSongs = it }
+                            .map { it.asBrowserMediaItem }
+                            .toMutableList()
+                            .apply {
+                                if (isNotEmpty()) add(0, shuffleBrowserMediaItem)
+                            }
 
-                MediaId.PLAYLISTS ->
-                    Database
-                        .playlistPreviewsByDateAddedDesc()
-                        .first()
-                        .map { it.asBrowserMediaItem }
-                        .toMutableList()
-                        .apply {
-                            add(0, favoritesBrowserMediaItem)
-                            add(1, offlineBrowserMediaItem)
-                            add(2, topBrowserMediaItem)
-                            add(3, localBrowserMediaItem)
-                        }
+                    MediaId.PLAYLISTS ->
+                        Database
+                            .playlistPreviewsByDateAddedDesc()
+                            .first()
+                            .map { it.asBrowserMediaItem }
+                            .toMutableList()
+                            .apply {
+                                add(0, favoritesBrowserMediaItem)
+                                add(1, offlineBrowserMediaItem)
+                                add(2, topBrowserMediaItem)
+                                add(3, localBrowserMediaItem)
+                            }
 
-                MediaId.ALBUMS ->
-                    Database
-                        .albumsByRowIdDesc()
-                        .first()
-                        .map { it.asBrowserMediaItem }
-                        .toMutableList()
+                    MediaId.ALBUMS ->
+                        Database
+                            .albumsByRowIdDesc()
+                            .first()
+                            .map { it.asBrowserMediaItem }
+                            .toMutableList()
 
-                else -> mutableListOf()
-            }
-        )
+                    else -> mutableListOf()
+                }
+            )
+        }
     }
 
     private fun uriFor(@DrawableRes id: Int) = Uri.Builder()

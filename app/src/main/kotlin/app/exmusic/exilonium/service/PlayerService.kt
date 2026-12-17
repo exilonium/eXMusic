@@ -328,9 +328,6 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             } ?: flowOf(null)
         }
         .map { it != null }
-        .onEach {
-            updateNotification()
-        }
         .stateIn(
             scope = coroutineScope,
             started = SharingStarted.Eagerly,

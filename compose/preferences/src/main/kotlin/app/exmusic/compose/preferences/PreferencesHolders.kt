@@ -59,7 +59,7 @@ data class SharedPreferencesProperty<T : Any>(
 
     override fun setValue(thisRef: PreferencesHolder, property: KProperty<*>, value: T) =
         coroutineScope.launch {
-            thisRef.edit(commit = true) {
+            thisRef.edit(commit = false) {
                 set(property.key, value)
             }
         }.let { }
@@ -166,8 +166,7 @@ open class PreferencesHolder(
         json: Json = defaultJson
     ): SharedPreferencesProperty<Serializable> = SharedPreferencesProperty(
         get = { k ->
-            getString(k, json.encodeToString(defaultValue))?.let { json.decodeFromString(it) }
-                ?: defaultValue
+            getString(k, null)?.let { json.decodeFromString(it) } ?: defaultValue
         },
         set = { k, v -> putString(k, json.encodeToString(v)) },
         default = defaultValue,

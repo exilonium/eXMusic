@@ -149,6 +149,7 @@ import io.ktor.client.plugins.HttpTimeout
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
@@ -158,7 +159,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 private const val TAG = "MainActivity"
-private val coroutineScope = CoroutineScope(Dispatchers.IO)
+private val coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 // Viewmodel in order to avoid recreating the entire Player state (WORKAROUND)
 class MainViewModel : ViewModel() {
@@ -566,6 +567,8 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
         super.onCreate()
 
         coroutineScope.launch {
+            VisitorData.restore(DataPreferences.visitorData)
+            VisitorData.onMinted = { DataPreferences.visitorData = it }
             DatabaseDependency.instance
             if (PlayerPreferences.persistentQueue) {
                 val queue = Database.queue()
@@ -578,8 +581,6 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
             if (period.period != null) VersionCheckWorker.checkNow(this@MainApplication)
         }
         Dependencies.prewarmCache()
-        VisitorData.restore(DataPreferences.visitorData)
-        VisitorData.onMinted = { DataPreferences.visitorData = it }
 
         MonetCompat.enablePaletteCompat()
         ServiceNotifications.createAll()
