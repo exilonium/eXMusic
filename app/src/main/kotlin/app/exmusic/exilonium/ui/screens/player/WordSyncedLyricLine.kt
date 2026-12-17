@@ -81,7 +81,8 @@ private fun ContentDrawScope.drawSweptVisualLine(
     revealedChars: Float,
     spans: List<IntRange>,
     rtl: Boolean,
-    inset: Float
+    inset: Float,
+    maxFeatherPx: Float
 ) {
     val lineEndAll = layout.getLineEnd(visualLine, visibleEnd = false)
     val lineLeft = layout.getLineLeft(visualLine) + inset
@@ -94,7 +95,7 @@ private fun ContentDrawScope.drawSweptVisualLine(
     }.coerceIn(lineLeft, lineRight)
 
     val featherPx = if (cut) {
-        minOf(WIPE_FEATHER.toPx(), if (rtl) lineRight - charPos else charPos - lineLeft)
+        minOf(maxFeatherPx, if (rtl) lineRight - charPos else charPos - lineLeft)
     } else {
         0f
     }
@@ -128,7 +129,8 @@ private fun ContentDrawScope.drawSweptLine(
     layout: TextLayoutResult,
     revealedChars: Float,
     spans: List<IntRange>,
-    inset: Float
+    inset: Float,
+    feather: Boolean
 ) {
     if (revealedChars <= 0f) return
     val textLen = layout.layoutInput.text.length
@@ -139,9 +141,10 @@ private fun ContentDrawScope.drawSweptLine(
     val offset = layout.getLineStart(0).coerceIn(0, (textLen - 1).coerceAtLeast(0))
     val rtl = layout.getParagraphDirection(offset) == ResolvedTextDirection.Rtl
 
+    val maxFeatherPx = if (feather) WIPE_FEATHER.toPx() else 0f
     for (visualLine in 0 until layout.lineCount) {
         if (revealedChars <= layout.getLineStart(visualLine)) return
-        drawSweptVisualLine(layout, visualLine, revealedChars, spans, rtl, inset)
+        drawSweptVisualLine(layout, visualLine, revealedChars, spans, rtl, inset, maxFeatherPx)
     }
 }
 
@@ -190,9 +193,10 @@ private fun ContentDrawScope.drawPerWordWipe(
     layout: TextLayoutResult,
     motion: LyricLineMotion,
     currentPos: Long,
-    inset: Float
+    inset: Float,
+    feather: Boolean
 ) {
-    val maxFeatherPx = WIPE_FEATHER.toPx()
+    val maxFeatherPx = if (feather) WIPE_FEATHER.toPx() else 0f
     for (index in motion.words.indices) {
         val word = motion.words[index]
         val span = motion.wordSpans.getOrNull(index)
@@ -401,7 +405,7 @@ internal fun WordSyncedLyricLine(
                         val layout = textLayoutResult
                         val currentPos = currentPositionProvider()
                         if (layout == null || currentPos < minStartMs) return@drawWithContent
-                        if (!isActive && currentPos >= maxEndMs) return@drawWithContent
+                        if (!rise && !isActive && currentPos >= maxEndMs) return@drawWithContent
                         if (currentPos >= maxEndMs) {
                             drawContent()
                             return@drawWithContent
@@ -411,10 +415,11 @@ internal fun WordSyncedLyricLine(
                                 layout = layout,
                                 revealedChars = motion.revealedChars(currentPos),
                                 spans = motion.wordSpans,
-                                inset = 0f
+                                inset = 0f,
+                                feather = isActive
                             )
                         } else {
-                            drawPerWordWipe(layout, motion, currentPos, 0f)
+                            drawPerWordWipe(layout, motion, currentPos, 0f, feather = isActive)
                         }
                     }
             )
