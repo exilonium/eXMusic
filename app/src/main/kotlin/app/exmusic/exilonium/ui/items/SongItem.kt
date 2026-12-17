@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -32,8 +33,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -420,7 +423,9 @@ private fun SwipeableSongBox(
                 )
             }
     ) {
-        if (offset != 0f && !collapsing) {
+        val showSwipeReveal by remember(swipeKey) { derivedStateOf { offset != 0f && !collapsing } }
+        val isEndToStart by remember(swipeKey) { derivedStateOf { offset < 0f } }
+        if (showSwipeReveal) {
             val pillAlpha by animateFloatAsState(if (stage > 0) 0.24f else 0.14f, label = "")
             val armedScale by animateFloatAsState(
                 targetValue = when (stage) {
@@ -430,8 +435,6 @@ private fun SwipeableSongBox(
                 },
                 label = ""
             )
-            val swipeProgress = (abs(offset) / armAt).coerceIn(0f, 1f)
-            val isEndToStart = offset < 0f
             val isSecondaryArmed = isEndToStart && onSwipeLeftSecondary != null && stage == 2
             val icon = when {
                 isSecondaryArmed -> R.drawable.trash
@@ -442,7 +445,6 @@ private fun SwipeableSongBox(
                 targetValue = if (isSecondaryArmed) colorPalette.red else colorPalette.accent,
                 label = ""
             )
-            val revealScale = swipeProgress * armedScale
 
             Box(
                 contentAlignment = if (isEndToStart) Alignment.CenterEnd else Alignment.CenterStart,
@@ -455,7 +457,9 @@ private fun SwipeableSongBox(
                     modifier = Modifier
                         .size(40.dp)
                         .graphicsLayer {
-                            alpha = swipeProgress
+                            val progress = (abs(offset) / armAt).coerceIn(0f, 1f)
+                            val revealScale = progress * armedScale
+                            alpha = progress
                             scaleX = revealScale
                             scaleY = revealScale
                         }
@@ -501,7 +505,7 @@ fun SongItem(
 
     val (colorPalette, typography, _, thumbnailShape) = LocalAppearance.current
 
-    val backgroundColor by animateColorAsState(
+    val backgroundColorState = animateColorAsState(
         targetValue = if (isPlaying) colorPalette.songHighlight else Color.Transparent,
         label = ""
     )
@@ -518,7 +522,15 @@ fun SongItem(
             modifier = itemModifier
                 // shaped on its own, because rows the screen padded inwards sit inside the clip below,
                 // where its rounding cannot reach - the highlight stayed a bare rectangle there
-                .background(color = backgroundColor, shape = thumbnailShape)
+                .drawBehind {
+                    val color = backgroundColorState.value
+                    if (color.alpha > 0f) {
+                        drawOutline(
+                            outline = thumbnailShape.createOutline(size, layoutDirection, this),
+                            color = color
+                        )
+                    }
+                }
                 .let {
                     if (clip) Modifier.clip(thumbnailShape) then it
                     else it

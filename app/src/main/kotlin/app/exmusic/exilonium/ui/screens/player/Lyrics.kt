@@ -737,7 +737,7 @@ fun Lyrics(
                             .coerceAtMost(LINE_FALLOFF_ALPHA.lastIndex)
                         val isSung = index < synchronizedLyrics.index
 
-                        val lineAlpha = if (fullScreen) {
+                        val lineAlphaState = if (fullScreen) {
                             animateFloatAsState(
                                 targetValue = when {
                                     pressed || isCurrentLine -> 1f
@@ -749,8 +749,8 @@ fun Lyrics(
                                     easing = LYRIC_EASING
                                 ),
                                 label = ""
-                            ).value
-                        } else 1f
+                            )
+                        } else null
                         val split = remember(sentence) { sentence.splitBackgroundVocal() }
                         val leadSentence = split.lead
                         val backingSentence = split.background
@@ -778,7 +778,7 @@ fun Lyrics(
                                 )
                             ).value
                         } else Color.White
-                        val scale by animateFloatAsState(
+                        val scaleState = animateFloatAsState(
                             targetValue = when {
                                 pressed -> PRESSED_LINE_SCALE
                                 fullScreen && !isCurrentLine -> INACTIVE_SCALE
@@ -853,10 +853,11 @@ fun Lyrics(
                                 seekTrigger++
                             }
                             .graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
+                                val currentScale = scaleState.value
+                                scaleX = currentScale
+                                scaleY = currentScale
                                 if (fullScreen) {
-                                    alpha = lineAlpha
+                                    alpha = lineAlphaState?.value ?: 1f
                                     transformOrigin = TransformOrigin(lineTransformOriginX, 0.5f)
                                     translationY = if (staggerDelay > 0f) {
                                         val elapsed = scrollSince.floatValue
