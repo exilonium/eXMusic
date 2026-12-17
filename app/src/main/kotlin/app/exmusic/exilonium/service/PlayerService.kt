@@ -1651,7 +1651,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         private suspend fun fetchZemerPlayerResponse(
             webContext: app.exmusic.providers.innertube.models.Context,
             mediaId: String,
-            sts: String?
+            sts: String?,
+            playerRequestPoToken: String?
         ): app.exmusic.providers.innertube.models.PlayerResponse {
             val response = Innertube.player(
                 body = PlayerBody(
@@ -1661,6 +1662,9 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                         PlayerBody.PlaybackContext(
                             PlayerBody.PlaybackContext.ContentPlaybackContext(signatureTimestamp = it)
                         )
+                    },
+                    serviceIntegrityDimensions = playerRequestPoToken?.let {
+                        PlayerBody.ServiceIntegrityDimensions(poToken = it)
                     }
                 ),
                 checkIsValid = false,
@@ -1687,7 +1691,12 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 PoTokenGenerator.getWebClientPoToken(mediaId, VisitorData.peek())
             }.getOrNull()
 
-            val response = fetchZemerPlayerResponse(webContext, mediaId, sts)
+            val response = fetchZemerPlayerResponse(
+                webContext = webContext,
+                mediaId = mediaId,
+                sts = sts,
+                playerRequestPoToken = poToken?.playerRequestPoToken
+            )
 
             val streamingData = response.streamingData ?: throw UnplayableException()
             val format = streamingData.highestQualityFormat ?: throw UnplayableException()

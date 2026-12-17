@@ -11,7 +11,8 @@ data class PlayerBody(
     val cpn: String? = null,
     val contentCheckOk: String = "true",
     val racyCheckOn: String = "true",
-    val playbackContext: PlaybackContext? = null
+    val playbackContext: PlaybackContext? = null,
+    val serviceIntegrityDimensions: ServiceIntegrityDimensions? = null
 ) {
     @Serializable
     data class PlaybackContext(
@@ -22,4 +23,9 @@ data class PlayerBody(
             val signatureTimestamp: String? = null
         )
     }
+
+    @Serializable
+    data class ServiceIntegrityDimensions(
+        val poToken: String? = null
+    )
 }
