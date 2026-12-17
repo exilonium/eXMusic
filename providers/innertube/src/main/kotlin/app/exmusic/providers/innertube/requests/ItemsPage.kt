@@ -21,6 +21,7 @@ suspend fun <T : Innertube.Item> Innertube.itemsPage(
 ) = runCatchingCancellable {
     val response = client.post(BROWSE) {
         setBody(body)
+        mask("contents")
     }.body<BrowseResponse>()
 
     val sectionListRendererContent = response
@@ -51,6 +52,7 @@ suspend fun <T : Innertube.Item> Innertube.itemsPage(
 ) = runCatchingCancellable {
     val response = client.post(BROWSE) {
         setBody(body)
+        mask("continuationContents")
     }.body<ContinuationResponse>()
 
     itemsPageFromMusicShelRendererOrGridRenderer(

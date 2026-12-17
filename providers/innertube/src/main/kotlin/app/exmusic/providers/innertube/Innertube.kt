@@ -110,8 +110,8 @@ object Innertube {
         }
 
         install(ContentEncoding) {
-            brotli(1.0f)
-            gzip(0.9f)
+            gzip(1.0f)
+            brotli(0.9f)
             deflate(0.8f)
         }
 

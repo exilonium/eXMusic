@@ -19,6 +19,7 @@ import io.ktor.client.request.setBody
 suspend fun Innertube.browse(body: BrowseBody) = runCatchingCancellable {
     val response = client.post(BROWSE) {
         setBody(body)
+        mask("contents,header")
     }.body<BrowseResponse>()
 
     BrowseResult(
