@@ -1,0 +1,6 @@
+* NOTE: If you get an error while updating (or a "broken package" error), please back up your data in Settings, uninstall the app, and install this version fresh
+* Much smoother scrolling, lower memory usage, and better battery life when the app is minimized
+* Faster playback startup and lower data usage across search, browsing, and lyrics
+* Fixed seeking far into a song sometimes skipping to the next track
+* Fixed the pre-cache progress bar not showing up when downloading a second album
+* Improved fallback playback reliability for restricted tracks
