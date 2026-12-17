@@ -888,7 +888,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 // sleep until the fade zone can plausibly be reached
                 delay(
                     when {
-                        !player.isPlaying -> 500.milliseconds
+                        !player.isPlaying -> 1_500.milliseconds
 
                         inFadeZone -> 50.milliseconds
 
@@ -896,7 +896,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                             val speed = player.playbackParameters.speed.coerceAtLeast(0.1f)
                             ((duration - position - fadeMs) / speed)
                                 .toLong()
-                                .coerceIn(50L, 500L)
+                                .coerceIn(50L, 1_000L)
                                 .milliseconds
                         }
                     }
@@ -935,11 +935,9 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                             .filter { it.action == Action.Skip }
                     }
                     ?.mapCatching { segments ->
-                        suspend fun posMillis() =
-                            withContext(Dispatchers.Main) { player.currentPosition }
-
-                        suspend fun speed() =
-                            withContext(Dispatchers.Main) { player.playbackParameters.speed }
+                        suspend fun playerState() = withContext(Dispatchers.Main) {
+                            player.currentPosition to player.playbackParameters.speed.toDouble()
+                        }
 
                         suspend fun seek(millis: Long) =
                             withContext(Dispatchers.Main) { player.seekTo(millis) }
@@ -950,14 +948,15 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
                         @Suppress("LoopWithTooManyJumpStatements")
                         do {
-                            if (lastSegmentEnd < posMillis()) {
+                            val (pos, speed) = playerState()
+                            if (lastSegmentEnd < pos) {
                                 // All segments passed; only a backwards seek can bring one back
                                 delay(1.seconds)
                                 continue
                             }
 
                             val nextSegment =
-                                segments.firstOrNull { posMillis() < it.end.inWholeMilliseconds }
+                                segments.firstOrNull { pos < it.end.inWholeMilliseconds }
 
                             if (nextSegment == null) {
                                 delay(1.seconds)
@@ -965,14 +964,13 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                             }
 
                             // Wait for next segment
-                            if (nextSegment.start.inWholeMilliseconds > posMillis()) {
-                                val timeNextSegment =
-                                    nextSegment.start.inWholeMilliseconds - posMillis()
-                                val speed = speed().toDouble()
+                            if (nextSegment.start.inWholeMilliseconds > pos) {
+                                val timeNextSegment = nextSegment.start.inWholeMilliseconds - pos
                                 delay((timeNextSegment / speed).milliseconds)
                             }
 
-                            if (posMillis().milliseconds !in nextSegment.start..nextSegment.end) {
+                            val (currentPos, _) = playerState()
+                            if (currentPos.milliseconds !in nextSegment.start..nextSegment.end) {
                                 // Player is not in the segment for some reason, maybe the user seeked in the meantime
                                 delay(500.milliseconds)
                                 continue
