@@ -85,7 +85,7 @@ data class PlayerResponse(
             val isAudio get() = mimeType.startsWith("audio/")
         }
 
-        private companion object {
+        internal companion object {
             const val OPUS_ITAG = 251
             const val AAC_ITAG = 140
         }

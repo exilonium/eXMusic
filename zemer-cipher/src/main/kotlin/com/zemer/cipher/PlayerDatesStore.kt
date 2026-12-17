@@ -61,7 +61,10 @@ object PlayerDatesStore {
                 val remote = parse(body)
                 if (remote.isNotEmpty()) {
                     dates = remote // the remote file is the single source of truth
-                    runCatching { cache.writeText(body) } // persist for the next launch / offline
+                    try {
+                        cache.writeText(body)
+                    } catch (_: Exception) {
+                    } // persist for the next launch / offline
                 }
             }.onFailure { Timber.tag(TAG).d("dates refresh skipped: ${it.message}") }
         }.apply { isDaemon = true; name = "PlayerDatesRefresh" }.start()

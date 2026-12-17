@@ -112,7 +112,10 @@ object PoTokenGenerator {
                         newGenerator.generatePoToken(sessionId)
                     } catch (t: Throwable) {
                         // Don't leak the freshly created WebView (close() hops to Main itself).
-                        runCatching { newGenerator.close() }
+                        try {
+                            newGenerator.close()
+                        } catch (_: Throwable) {
+                        }
                         throw t
                     }
 
