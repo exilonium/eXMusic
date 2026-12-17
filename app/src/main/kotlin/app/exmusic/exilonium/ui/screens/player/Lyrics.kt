@@ -86,6 +86,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.C
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -592,22 +595,25 @@ fun Lyrics(
                     }
                 }
 
-                LaunchedEffect(synchronizedLyrics) {
+                val lifecycleOwner = LocalLifecycleOwner.current
+                LaunchedEffect(synchronizedLyrics, lifecycleOwner) {
                     val currentSynchronizedLyrics = synchronizedLyrics ?: return@LaunchedEffect
-                    currentSynchronizedLyrics.update()
-                    while (true) {
-                        // Sleep until the next sentence is due instead of polling at 20 Hz; the
-                        // cap keeps seeks and speed changes from stalling the scroll for long
-                        val speed = binder?.player?.playbackParameters?.speed
-                            ?.takeIf { it > 0f } ?: 1f
-
-                        delay(
-                            currentSynchronizedLyrics.millisUntilNextSentence()
-                                ?.let { (it / speed).toLong() }
-                                ?.coerceIn(UPDATE_DELAY, MAX_UPDATE_DELAY)
-                                ?: MAX_UPDATE_DELAY
-                        )
+                    lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                         currentSynchronizedLyrics.update()
+                        while (true) {
+                            // Sleep until the next sentence is due instead of polling at 20 Hz; the
+                            // cap keeps seeks and speed changes from stalling the scroll for long
+                            val speed = binder?.player?.playbackParameters?.speed
+                                ?.takeIf { it > 0f } ?: 1f
+
+                            delay(
+                                currentSynchronizedLyrics.millisUntilNextSentence()
+                                    ?.let { (it / speed).toLong() }
+                                    ?.coerceIn(UPDATE_DELAY, MAX_UPDATE_DELAY)
+                                    ?: MAX_UPDATE_DELAY
+                            )
+                            currentSynchronizedLyrics.update()
+                        }
                     }
                 }
 

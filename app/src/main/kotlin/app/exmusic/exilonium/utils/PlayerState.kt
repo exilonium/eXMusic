@@ -18,6 +18,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -89,12 +92,18 @@ fun Player?.positionAndDurationState(
         }
     }
 
-    LaunchedEffect(this, isPlaying) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(this, isPlaying, lifecycleOwner) {
         if (!isPlaying) return@LaunchedEffect
-        while (isActive) {
-            delay(delay)
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             this@positionAndDurationState?.run {
                 state.value = currentPosition to duration
+            }
+            while (isActive) {
+                delay(delay)
+                this@positionAndDurationState?.run {
+                    state.value = currentPosition to duration
+                }
             }
         }
     }
