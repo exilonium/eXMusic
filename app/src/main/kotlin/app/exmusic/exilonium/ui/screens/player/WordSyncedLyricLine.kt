@@ -1,6 +1,5 @@
 package app.exmusic.exilonium.ui.screens.player
 
-import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -16,7 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -40,6 +39,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import app.exmusic.exilonium.utils.LyricSentence
 import app.exmusic.exilonium.utils.color
 
@@ -221,14 +223,67 @@ private fun ContentDrawScope.drawPerWordWipe(
 }
 
 @Composable
+internal fun rememberWordSyncPositionProvider(
+    key: Any?,
+    positionProvider: () -> Long,
+    isPlaying: Boolean,
+    playbackSpeed: Float,
+    active: Boolean
+): () -> Long {
+    val currentPositionProvider by rememberUpdatedState(positionProvider)
+    val currentPlaybackSpeed by rememberUpdatedState(playbackSpeed)
+    val clockState = remember(key) { mutableLongStateOf(positionProvider()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    LaunchedEffect(key, isPlaying, active, lifecycleOwner) {
+        if (!active) return@LaunchedEffect
+        if (!isPlaying) {
+            clockState.longValue = currentPositionProvider()
+            return@LaunchedEffect
+        }
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var lastFrameNanos = 0L
+            var currentPos = currentPositionProvider().toDouble()
+            clockState.longValue = currentPos.toLong()
+
+            while (true) {
+                withFrameNanos { frameNanos ->
+                    val dtMs = if (lastFrameNanos == 0L) {
+                        0.0
+                    } else {
+                        ((frameNanos - lastFrameNanos) / 1_000_000.0).coerceIn(0.0, 100.0)
+                    }
+                    lastFrameNanos = frameNanos
+
+                    val freshPos = currentPositionProvider().toDouble()
+                    val speed = currentPlaybackSpeed.toDouble().coerceAtLeast(0.1)
+                    val step = dtMs * speed
+                    val error = freshPos - currentPos
+
+                    if (kotlin.math.abs(error) > 1200.0) {
+                        currentPos = freshPos
+                    } else {
+                        val closing = (error * (dtMs / (dtMs + 400.0))).coerceIn(-0.5 * step, 0.35 * step)
+                        currentPos += step + closing
+                    }
+                    clockState.longValue = currentPos.toLong()
+                }
+            }
+        }
+    }
+
+    return remember(clockState, isPlaying) {
+        { if (isPlaying) clockState.longValue else currentPositionProvider() }
+    }
+}
+
+@Composable
 internal fun WordSyncedLyricLine(
     sentence: LyricSentence,
     positionProvider: () -> Long,
-    isPlaying: Boolean,
     textStyle: TextStyle,
     modifier: Modifier = Modifier,
     isActive: Boolean = true,
-    playbackSpeed: Float = 1f,
     glow: Boolean = false,
     rise: Boolean = glow,
     roomDp: Dp = if (glow) GLOW_ROOM else 0.dp,
@@ -236,8 +291,6 @@ internal fun WordSyncedLyricLine(
     contentAlignment: Alignment = Alignment.Center
 ) {
     val currentPositionProvider by rememberUpdatedState(positionProvider)
-    val currentPlaybackSpeed by rememberUpdatedState(playbackSpeed)
-    var position by remember(sentence) { mutableLongStateOf(positionProvider()) }
     val motion = remember(sentence) { LyricLineMotion(sentence) }
     val growth = remember(sentence) { CharGrowth() }
 
@@ -253,38 +306,6 @@ internal fun WordSyncedLyricLine(
     var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
     val minStartMs = remember(motion) { motion.words.minOf { it.startMs } }
     val maxEndMs = remember(motion) { motion.words.maxOf { it.endMs } }
-
-    LaunchedEffect(isPlaying, sentence, isActive) {
-        val initialPos = currentPositionProvider()
-        val settling = !isActive && initialPos in minStartMs..(maxEndMs + 800L)
-        if (!isPlaying || (!isActive && !settling)) {
-            position = initialPos
-            return@LaunchedEffect
-        }
-
-        var lastFrameMs = SystemClock.elapsedRealtime()
-        var currentPos = initialPos.toDouble()
-        position = currentPos.toLong()
-
-        while (isActive || currentPos <= maxEndMs + 800L) {
-            withFrameMillis {
-                val now = SystemClock.elapsedRealtime()
-                val dt = (now - lastFrameMs).coerceAtLeast(0L)
-                lastFrameMs = now
-
-                val freshPos = currentPositionProvider().toDouble()
-                val error = freshPos - currentPos
-                if (kotlin.math.abs(error) > 300.0) {
-                    currentPos = freshPos
-                } else {
-                    val step = dt * currentPlaybackSpeed.toDouble()
-                    val closing = error * (dt / (dt + 600.0))
-                    currentPos += step + closing.coerceIn(-0.5 * step, 0.25 * step)
-                }
-                position = currentPos.toLong()
-            }
-        }
-    }
     val glowAlpha by animateFloatAsState(
         targetValue = if (glow) GLOW_ALPHA else 0f,
         animationSpec = tween(durationMillis = 420),
@@ -300,7 +321,7 @@ internal fun WordSyncedLyricLine(
                 if (measured == null || !rise) {
                     drawContent()
                 } else {
-                    val currentPos = if (isPlaying) position else positionProvider()
+                    val currentPos = currentPositionProvider()
                     drawRisenLine(
                         layout = measured,
                         motion = motion,
@@ -351,7 +372,7 @@ internal fun WordSyncedLyricLine(
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     val measured = textLayoutResult ?: return@drawWithContent
-                    val currentPos = if (isPlaying) position else positionProvider()
+                    val currentPos = currentPositionProvider()
                     drawGlowGrown(
                         layout = measured,
                         motion = motion,
@@ -378,7 +399,7 @@ internal fun WordSyncedLyricLine(
                     .then(roomModifier)
                     .drawWithContent {
                         val layout = textLayoutResult
-                        val currentPos = if (isPlaying) position else positionProvider()
+                        val currentPos = currentPositionProvider()
                         if (layout == null || currentPos < minStartMs) return@drawWithContent
                         if (!isActive && currentPos >= maxEndMs) return@drawWithContent
                         if (currentPos >= maxEndMs) {

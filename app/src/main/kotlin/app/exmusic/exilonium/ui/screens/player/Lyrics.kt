@@ -18,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -596,6 +597,16 @@ fun Lyrics(
                 }
 
                 val lifecycleOwner = LocalLifecycleOwner.current
+                val hasWordSync = remember(synchronizedLyrics, isWordSyncedEnabled) {
+                    isWordSyncedEnabled && synchronizedLyrics?.sentences?.any { it.isWordSynced } == true
+                }
+                val wordSyncPositionProvider = rememberWordSyncPositionProvider(
+                    key = synchronizedLyrics,
+                    positionProvider = { synchronizedLyrics?.positionProvider?.invoke() ?: 0L },
+                    isPlaying = isPlaying,
+                    playbackSpeed = binder?.player?.playbackParameters?.speed ?: 1f,
+                    active = hasWordSync
+                )
                 LaunchedEffect(synchronizedLyrics, lifecycleOwner) {
                     val currentSynchronizedLyrics = synchronizedLyrics ?: return@LaunchedEffect
                     lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -693,6 +704,20 @@ fun Lyrics(
                             index = targetIndex,
                             scrollOffset = centerOffset
                         )
+                    }
+
+                    // Keep active line anchored in normal mode when preceding sublyrics resize
+                    if (!fullScreen) snapshotFlow {
+                        if (lazyListState.isScrollInProgress) null
+                        else lazyListState.layoutInfo.visibleItemsInfo
+                            .firstOrNull { it.index == targetIndex }?.offset
+                    }.distinctUntilChanged().collect { offset ->
+                        val delta = offset?.plus(centerOffset) ?: 0
+                        val canCompensate = (delta < 0 && lazyListState.canScrollBackward) ||
+                            (delta > 0 && lazyListState.canScrollForward)
+                        if (!browsingByDrag && canCompensate) {
+                            lazyListState.scrollBy(delta.toFloat())
+                        }
                     }
                 }
 
@@ -907,12 +932,10 @@ fun Lyrics(
                         } else if (backingSentence == null) {
                             if (useWordSync) WordSyncedLyricLine(
                                 sentence = leadSentence,
-                                positionProvider = synchronizedLyrics.positionProvider,
-                                isPlaying = isPlaying,
+                                positionProvider = wordSyncPositionProvider,
                                 textStyle = lineStyle,
                                 modifier = lineModifier,
                                 isActive = isCurrentLine,
-                                playbackSpeed = binder?.player?.playbackParameters?.speed ?: 1f,
                                 glow = fullScreen && isCurrentLine,
                                 rise = fullScreen,
                                 roomDp = lineRoom,
@@ -975,11 +998,9 @@ fun Lyrics(
                             Column(modifier = lineModifier) {
                                 if (useWordSync) WordSyncedLyricLine(
                                     sentence = leadSentence,
-                                    positionProvider = synchronizedLyrics.positionProvider,
-                                    isPlaying = isPlaying,
+                                    positionProvider = wordSyncPositionProvider,
                                     textStyle = lineStyle,
                                     isActive = isCurrentLine,
-                                    playbackSpeed = binder?.player?.playbackParameters?.speed ?: 1f,
                                     glow = fullScreen && isCurrentLine,
                                     rise = fullScreen,
                                     roomDp = lineRoom,
@@ -1012,11 +1033,9 @@ fun Lyrics(
                                 ) {
                                     if (backingUseWordSync) WordSyncedLyricLine(
                                         sentence = backingSentence,
-                                        positionProvider = synchronizedLyrics.positionProvider,
-                                        isPlaying = isPlaying,
+                                        positionProvider = wordSyncPositionProvider,
                                         textStyle = backingStyle,
                                         isActive = isCurrentLine || backingVisible,
-                                        playbackSpeed = binder?.player?.playbackParameters?.speed ?: 1f,
                                         glow = false,
                                         roomDp = 0.dp,
                                         tailAlpha = if (fullScreen) tailAlpha else 0.35f,
