@@ -61,8 +61,8 @@ fun Player?.DisposableListener(
 @Composable
 fun Player?.positionAndDurationState(
     delay: Duration = 500.milliseconds
-): Pair<Long, Long> {
-    var state by remember {
+): State<Pair<Long, Long>> {
+    val state = remember {
         mutableStateOf(this?.let { currentPosition to duration } ?: (0L to 1L))
     }
     var isPlaying by remember(this) { mutableStateOf(this?.isPlaying == true) }
@@ -71,11 +71,11 @@ fun Player?.positionAndDurationState(
         object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
-                state = player.currentPosition to player.duration
+                state.value = player.currentPosition to player.duration
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                state = player.currentPosition to state.second
+                state.value = player.currentPosition to state.value.second
             }
 
             override fun onPositionDiscontinuity(
@@ -84,7 +84,7 @@ fun Player?.positionAndDurationState(
                 reason: Int
             ) {
                 if (reason != Player.DISCONTINUITY_REASON_SEEK) return
-                state = player.currentPosition to player.duration
+                state.value = player.currentPosition to player.duration
             }
         }
     }
@@ -94,7 +94,7 @@ fun Player?.positionAndDurationState(
         while (isActive) {
             delay(delay)
             this@positionAndDurationState?.run {
-                state = currentPosition to duration
+                state.value = currentPosition to duration
             }
         }
     }

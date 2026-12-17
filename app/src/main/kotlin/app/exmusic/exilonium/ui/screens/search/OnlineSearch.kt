@@ -105,10 +105,12 @@ fun OnlineSearch(
 
     val suggestions = suggestionsResult?.getOrNull()
 
-    val suggestedQueries = suggestions
-        ?.queries
-        .orEmpty()
-        .take(MAX_SUGGESTION_ROWS)
+    val suggestedQueries = remember(suggestions) {
+        suggestions
+            ?.queries
+            .orEmpty()
+            .take(MAX_SUGGESTION_ROWS)
+    }
 
     LazyColumn(
         state = lazyListState,

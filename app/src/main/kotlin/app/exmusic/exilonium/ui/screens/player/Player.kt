@@ -213,7 +213,7 @@ fun Player(
         }
     }
 
-    val (position, duration) = binder?.player.positionAndDurationState()
+    val positionAndDuration = binder?.player.positionAndDurationState()
     val metadata = remember(activeMediaItem) { activeMediaItem?.mediaMetadata }
     val extras = remember(metadata) { metadata?.extras?.songBundle }
 
@@ -235,8 +235,8 @@ fun Player(
         collapsedContent = { innerModifier ->
             var scrubbing by remember { mutableStateOf(false) }
             var scrubPosition by remember { mutableLongStateOf(0L) }
-            val currentPosition by rememberUpdatedState(position)
-            val currentDuration by rememberUpdatedState(duration)
+            val currentPosition by rememberUpdatedState(positionAndDuration.value.first)
+            val currentDuration by rememberUpdatedState(positionAndDuration.value.second)
             val currentBinder by rememberUpdatedState(binder)
             val currentHapticFeedback by rememberUpdatedState(rememberHapticFeedback())
 
@@ -258,6 +258,7 @@ fun Player(
                     .clip(shape)
                     .background(colorPalette.background1)
                     .drawBehind {
+                        val (position, duration) = positionAndDuration.value
                         val activePos = if (scrubbing) scrubPosition else position
                         drawRect(
                             color = colorPalette.collapsedPlayerProgressBar,
@@ -343,7 +344,9 @@ fun Player(
                             ) {
                                 BasicText(
                                     text = artistText
-                                        ?: "${formatAsDuration(scrubPosition)} / ${formatAsDuration(duration)}",
+                                        ?: "${formatAsDuration(scrubPosition)} / ${
+                                            formatAsDuration(positionAndDuration.value.second)
+                                        }",
                                     style = typography.xs.semiBold.secondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -528,6 +531,7 @@ fun Player(
         }
 
         val controlsContent: @Composable (modifier: Modifier) -> Unit = { innerModifier ->
+            val (position, duration) = positionAndDuration.value
             Controls(
                 media = mediaItem?.toUiMedia(duration),
                 binder = binder,

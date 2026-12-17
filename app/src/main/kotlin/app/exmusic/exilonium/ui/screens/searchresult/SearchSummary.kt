@@ -105,7 +105,8 @@ fun SearchSummary(
 
                 items(
                     items = section.items,
-                    key = { "${section.type}/${it.key}" }
+                    key = { "${section.type}/${it.key}" },
+                    contentType = { it::class }
                 ) { item ->
                     InnertubeItem(
                         item = item,

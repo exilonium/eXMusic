@@ -124,7 +124,8 @@ fun LogsList(modifier: Modifier = Modifier) = Box(modifier = modifier.fillMaxSiz
 
         items(
             count = logs.size,
-            key = { get(it).id }
+            key = { get(it).id },
+            contentType = { get(it)::class }
         ) { i ->
             when (val line = get(i)) {
                 is Logcat.FormattedLine -> FormattedLine(

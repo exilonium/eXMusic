@@ -363,7 +363,8 @@ internal fun FeedShelfSection(
             LazyRow(contentPadding = endPaddingValues) {
                 items(
                     items = nonSongItems,
-                    key = { "${shelf.title}_${it.key}" }
+                    key = { "${shelf.title}_${it.key}" },
+                    contentType = { it::class }
                 ) { item ->
                     when (item) {
                         is Innertube.AlbumItem -> AlbumItem(
