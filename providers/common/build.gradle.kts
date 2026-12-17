@@ -9,6 +9,9 @@ dependencies {
 
     implementation(libs.ktor.http)
     implementation(libs.ktor.serialization.json)
+    api(libs.ktor.client.core)
+    api(libs.ktor.client.okhttp)
+    api(libs.ktor.client.encoding)
 }
 
 kotlin {

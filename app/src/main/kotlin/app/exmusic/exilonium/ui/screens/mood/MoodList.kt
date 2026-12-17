@@ -114,7 +114,8 @@ fun MoodList(
                     LazyRow {
                         items(
                             items = item.items,
-                            key = { it.key }
+                            key = { it.key },
+                            contentType = { it::class }
                         ) { childItem ->
                             if (childItem.key == DEFAULT_BROWSE_ID) return@items
 

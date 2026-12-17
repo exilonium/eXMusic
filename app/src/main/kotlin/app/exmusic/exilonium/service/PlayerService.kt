@@ -237,6 +237,9 @@ private const val LOOP_ACTION = "app.exmusic.exilonium.LOOP"
 class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListener.Callback {
     private lateinit var mediaSession: MediaSession
     private lateinit var cacheDeferred: Deferred<Cache>
+
+    @Volatile
+    private var resolvedCache: Cache? = null
     private lateinit var cache: Cache
     private lateinit var player: ExoPlayer
 
@@ -325,9 +328,6 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             } ?: flowOf(null)
         }
         .map { it != null }
-        .onEach {
-            updateNotification()
-        }
         .stateIn(
             scope = coroutineScope,
             started = SharingStarted.Eagerly,
@@ -365,7 +365,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             Cache::class.java.classLoader,
             arrayOf(Cache::class.java)
         ) { _, method, args ->
-            val resolved = runBlocking { deferred.await() }
+            val resolved = resolvedCache ?: runBlocking { deferred.await() }.also { resolvedCache = it }
             try {
                 method.invoke(resolved, *(args ?: emptyArray()))
             } catch (e: InvocationTargetException) {
@@ -559,25 +559,24 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
         val mediaItem = eventTime.timeline[eventTime.windowIndex].mediaItem
 
-        if (!DataPreferences.pausePlaytime) {
-            query {
-                runCatching {
-                    Database.incrementTotalPlayTimeMs(mediaItem.mediaId, totalPlayTimeMs)
-                }.let { }
-            }
-        }
-
-        if (!DataPreferences.pauseHistory) {
-            query {
-                runCatching {
-                    Database.insert(
-                        Event(
-                            songId = mediaItem.mediaId,
-                            timestamp = System.currentTimeMillis(),
-                            playTime = totalPlayTimeMs
+        if (!DataPreferences.pausePlaytime || !DataPreferences.pauseHistory) {
+            transaction {
+                if (!DataPreferences.pausePlaytime) {
+                    runCatching {
+                        Database.incrementTotalPlayTimeMs(mediaItem.mediaId, totalPlayTimeMs)
+                    }.let { }
+                }
+                if (!DataPreferences.pauseHistory) {
+                    runCatching {
+                        Database.insert(
+                            Event(
+                                songId = mediaItem.mediaId,
+                                timestamp = System.currentTimeMillis(),
+                                playTime = totalPlayTimeMs
+                            )
                         )
-                    )
-                }.let { }
+                    }.let { }
+                }
             }
         }
 
@@ -595,8 +594,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
         coroutineScope.launch {
             try {
-                val known = runCatching { Database.relatedSongsCount(mediaId) }.getOrDefault(0)
-                if (known > 0) return@launch
+                val known = runCatching { Database.hasRelatedSongs(mediaId) }.getOrDefault(false)
+                if (known) return@launch
 
                 storeRelatedPage(mediaItem)
             } finally {
@@ -822,7 +821,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             runCatching {
                 fun Float?.toMb() = ((this ?: 0f) * 100).toInt()
 
-                Database.loudnessDb(songId).cancellable().collectLatest { loudness ->
+                Database.loudnessDb(songId).distinctUntilChanged().cancellable().collectLatest { loudness ->
                     val loudnessMb = loudness.toMb().let {
                         if (it !in -2000..2000) {
                             withContext(Dispatchers.Main) {
@@ -840,7 +839,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                         }
                     }
 
-                    Database.loudnessBoost(songId).cancellable().collectLatest { boost ->
+                    Database.loudnessBoost(songId).distinctUntilChanged().cancellable().collectLatest { boost ->
                         withContext(Dispatchers.Main) {
                             loudnessEnhancer?.setTargetGain(
                                 PlayerPreferences.volumeNormalizationBaseGain.toMb() + boost.toMb() - loudnessMb
@@ -889,7 +888,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 // sleep until the fade zone can plausibly be reached
                 delay(
                     when {
-                        !player.isPlaying -> 500.milliseconds
+                        !player.isPlaying -> 1_500.milliseconds
 
                         inFadeZone -> 50.milliseconds
 
@@ -897,7 +896,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                             val speed = player.playbackParameters.speed.coerceAtLeast(0.1f)
                             ((duration - position - fadeMs) / speed)
                                 .toLong()
-                                .coerceIn(50L, 500L)
+                                .coerceIn(50L, 1_000L)
                                 .milliseconds
                         }
                     }
@@ -936,11 +935,9 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                             .filter { it.action == Action.Skip }
                     }
                     ?.mapCatching { segments ->
-                        suspend fun posMillis() =
-                            withContext(Dispatchers.Main) { player.currentPosition }
-
-                        suspend fun speed() =
-                            withContext(Dispatchers.Main) { player.playbackParameters.speed }
+                        suspend fun playerState() = withContext(Dispatchers.Main) {
+                            player.currentPosition to player.playbackParameters.speed.toDouble()
+                        }
 
                         suspend fun seek(millis: Long) =
                             withContext(Dispatchers.Main) { player.seekTo(millis) }
@@ -951,14 +948,15 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
                         @Suppress("LoopWithTooManyJumpStatements")
                         do {
-                            if (lastSegmentEnd < posMillis()) {
+                            val (pos, speed) = playerState()
+                            if (lastSegmentEnd < pos) {
                                 // All segments passed; only a backwards seek can bring one back
                                 delay(1.seconds)
                                 continue
                             }
 
                             val nextSegment =
-                                segments.firstOrNull { posMillis() < it.end.inWholeMilliseconds }
+                                segments.firstOrNull { pos < it.end.inWholeMilliseconds }
 
                             if (nextSegment == null) {
                                 delay(1.seconds)
@@ -966,14 +964,13 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                             }
 
                             // Wait for next segment
-                            if (nextSegment.start.inWholeMilliseconds > posMillis()) {
-                                val timeNextSegment =
-                                    nextSegment.start.inWholeMilliseconds - posMillis()
-                                val speed = speed().toDouble()
+                            if (nextSegment.start.inWholeMilliseconds > pos) {
+                                val timeNextSegment = nextSegment.start.inWholeMilliseconds - pos
                                 delay((timeNextSegment / speed).milliseconds)
                             }
 
-                            if (posMillis().milliseconds !in nextSegment.start..nextSegment.end) {
+                            val (currentPos, _) = playerState()
+                            if (currentPos.milliseconds !in nextSegment.start..nextSegment.end) {
                                 // Player is not in the segment for some reason, maybe the user seeked in the meantime
                                 delay(500.milliseconds)
                                 continue
@@ -1550,7 +1547,15 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         private const val DEFAULT_CACHE_DIRECTORY = "exoplayer"
         private const val DEFAULT_CHUNK_LENGTH = 512 * 1024L
 
-        fun createDatabaseProvider(context: Context) = StandaloneDatabaseProvider(context)
+        @Volatile
+        private var databaseProvider: StandaloneDatabaseProvider? = null
+
+        fun createDatabaseProvider(context: Context): StandaloneDatabaseProvider =
+            databaseProvider ?: synchronized(this) {
+                databaseProvider ?: StandaloneDatabaseProvider(context.applicationContext).also {
+                    databaseProvider = it
+                }
+            }
         fun createCache(
             context: Context,
             directoryName: String = DEFAULT_CACHE_DIRECTORY,
@@ -1600,7 +1605,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
          * Resolves a stream according to [source], falling back to Zemer Cipher or yt-dlp when
          * YouTube Music could not produce a playable URL and the user allows it.
          */
-        private fun resolveStream(
+        private suspend fun resolveStream(
             context: Context,
             mediaId: String,
             source: PlayerPreferences.StreamSource
@@ -1643,26 +1648,28 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             }
         }
 
-        private fun fetchZemerPlayerResponse(
+        private suspend fun fetchZemerPlayerResponse(
             webContext: app.exmusic.providers.innertube.models.Context,
             mediaId: String,
-            sts: String?
+            sts: String?,
+            playerRequestPoToken: String?
         ): app.exmusic.providers.innertube.models.PlayerResponse {
-            val response = runBlocking(Dispatchers.IO) {
-                Innertube.player(
-                    body = PlayerBody(
-                        context = webContext,
-                        videoId = mediaId,
-                        playbackContext = sts?.let {
-                            PlayerBody.PlaybackContext(
-                                PlayerBody.PlaybackContext.ContentPlaybackContext(signatureTimestamp = it)
-                            )
-                        }
-                    ),
-                    checkIsValid = false,
-                    contexts = listOf(webContext)
-                )
-            }?.getOrElse { throw it.asPlaybackException() } ?: throw UnplayableException()
+            val response = Innertube.player(
+                body = PlayerBody(
+                    context = webContext,
+                    videoId = mediaId,
+                    playbackContext = sts?.let {
+                        PlayerBody.PlaybackContext(
+                            PlayerBody.PlaybackContext.ContentPlaybackContext(signatureTimestamp = it)
+                        )
+                    },
+                    serviceIntegrityDimensions = playerRequestPoToken?.let {
+                        PlayerBody.ServiceIntegrityDimensions(poToken = it)
+                    }
+                ),
+                checkIsValid = false,
+                contexts = listOf(webContext)
+            )?.getOrElse { throw it.asPlaybackException() } ?: throw UnplayableException()
 
             when (val status = response.playabilityStatus?.status) {
                 "OK" -> Unit
@@ -1674,30 +1681,30 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             return response
         }
 
-        private fun resolveFromZemerCipher(context: Context, mediaId: String): ResolvedStream {
+        private suspend fun resolveFromZemerCipher(context: Context, mediaId: String): ResolvedStream {
             ensureZemerCipherInitialized(context)
 
             val webContext = app.exmusic.providers.innertube.models.Context.DefaultWeb
-            val (sts, poToken) = runBlocking(Dispatchers.IO) {
-                val timestamp = CipherDeobfuscator.signatureTimestamp()?.toString()
-                    ?: PlayerJs.signatureTimestamp()
-                val pot = runCatching {
-                    PoTokenGenerator().getWebClientPoToken(mediaId, VisitorData.peek())
-                }.getOrNull()
-                timestamp to pot
-            }
+            val sts = CipherDeobfuscator.signatureTimestamp()?.toString()
+                ?: PlayerJs.signatureTimestamp()
+            val poToken = runCatching {
+                PoTokenGenerator.getWebClientPoToken(mediaId, VisitorData.peek())
+            }.getOrNull()
 
-            val response = fetchZemerPlayerResponse(webContext, mediaId, sts)
+            val response = fetchZemerPlayerResponse(
+                webContext = webContext,
+                mediaId = mediaId,
+                sts = sts,
+                playerRequestPoToken = poToken?.playerRequestPoToken
+            )
 
             val streamingData = response.streamingData ?: throw UnplayableException()
             val format = streamingData.highestQualityFormat ?: throw UnplayableException()
-            val resolvedUrl = runBlocking(Dispatchers.IO) {
-                val baseUrl = format.signatureCipher
-                    ?.let { CipherDeobfuscator.deobfuscateStreamUrl(it, mediaId) }
-                    ?: format.url
-                    ?: throw UnplayableException()
-                CipherDeobfuscator.transformNParamInUrl(baseUrl)
-            }
+            val baseUrl = format.signatureCipher
+                ?.let { CipherDeobfuscator.deobfuscateStreamUrl(it, mediaId) }
+                ?: format.url
+                ?: throw UnplayableException()
+            val resolvedUrl = CipherDeobfuscator.transformNParamInUrl(baseUrl)
 
             val uri = resolvedUrl.toUri().buildUpon().apply {
                 response.cpn?.let { appendQueryParameter("cpn", it) }
@@ -1721,10 +1728,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             )
         }
 
-        private fun resolveFromYouTubeMusic(mediaId: String): ResolvedStream {
-            val playback = runBlocking(Dispatchers.IO) {
-                Innertube.playback(videoId = mediaId)
-            }?.getOrElse { throw it.asPlaybackException() } ?: throw UnplayableException()
+        private suspend fun resolveFromYouTubeMusic(mediaId: String): ResolvedStream {
+            val playback = Innertube.playback(videoId = mediaId)
+                ?.getOrElse { throw it.asPlaybackException() }
+                ?: throw UnplayableException()
 
             val uri = playback.url.toUri().let {
                 if (playback.cpn == null) it
@@ -1751,10 +1758,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             )
         }
 
-        private fun resolveFromYouTubeDl(mediaId: String): ResolvedStream {
-            val body = runBlocking(Dispatchers.IO) {
-                Innertube.player(PlayerBody(videoId = mediaId))
-            }?.getOrNull()
+        private suspend fun resolveFromYouTubeDl(mediaId: String): ResolvedStream {
+            val body = Innertube.player(PlayerBody(videoId = mediaId))?.getOrNull()
             val youtubeFormat = body?.streamingData?.highestQualityFormat
 
             // Surfacing yt-dlp's own failure rather than folding it into a mismatch, which reads
@@ -1856,15 +1861,14 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                         .withUri(cachedUri.uri)
                         .ranged(cachedUri.meta)
                 } ?: run {
-                    val stream = resolveStream(
-                        context = context,
-                        mediaId = mediaId,
-                        source = PlayerPreferences.streamSource
-                    )
-
-                    val mediaItem = runCatching {
-                        runBlocking(Dispatchers.IO) { findMediaItem(mediaId) }
-                    }.getOrNull()
+                    val (stream, mediaItem) = runBlocking(Dispatchers.IO) {
+                        val resolved = resolveStream(
+                            context = context,
+                            mediaId = mediaId,
+                            source = PlayerPreferences.streamSource
+                        )
+                        resolved to runCatching { findMediaItem(mediaId) }.getOrNull()
+                    }
 
                     val extras = mediaItem?.mediaMetadata?.extras?.songBundle
                     if (extras?.durationText == null) stream.approxDurationMs
@@ -1912,9 +1916,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 }
             }
         }
-            .handleUnknownErrors {
-                uriCache.clear()
-            }
+            .handleUnknownErrors()
             // A stream URL can start serving 403s partway through, which strands playback mid-song
             // unless the URL is resolved again
             .retryIf(
@@ -1935,9 +1937,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                                 Innertube.markPlaybackFailure(videoId = mediaId, clientKey = it)
                             }
                         }
-
-                    uriCache.clear()
                 }
+                uriCache.clear()
 
                 isForbidden
             }

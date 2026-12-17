@@ -102,7 +102,10 @@ class PoTokenWebView private constructor(
                         val exception = PoTokenException(fmt)
                         close()
                         popAllPoTokenContinuations().forEach { (_, cont) ->
-                            runCatching { cont.resumeWithException(exception) }
+                            try {
+                                cont.resumeWithException(exception)
+                            } catch (_: Throwable) {
+                            }
                         }
                     } else {
                         val exception = BadWebViewException(fmt)
@@ -110,7 +113,10 @@ class PoTokenWebView private constructor(
 
                         onInitializationErrorCloseAndCancel(exception)
                         popAllPoTokenContinuations().forEach { (_, cont) ->
-                            runCatching { cont.resumeWithException(exception) }
+                            try {
+                                cont.resumeWithException(exception)
+                            } catch (_: Throwable) {
+                            }
                         }
                     }
                 }
@@ -131,7 +137,10 @@ class PoTokenWebView private constructor(
                 val exception = PoTokenException("WebView render process gone (didCrash=$didCrash)")
                 onInitializationErrorCloseAndCancel(exception)
                 popAllPoTokenContinuations().forEach { (_, cont) ->
-                    runCatching { cont.resumeWithException(exception) }
+                    try {
+                        cont.resumeWithException(exception)
+                    } catch (_: Throwable) {
+                    }
                 }
                 // Consume the event so the framework doesn't kill the app process.
                 return true
@@ -404,7 +413,10 @@ class PoTokenWebView private constructor(
         close()
         if (initResumed.compareAndSet(false, true)) {
             // resumeSafely: the continuation may have been cancelled by the init timeout.
-            runCatching { continuation.resumeWithException(error) }
+            try {
+                continuation.resumeWithException(error)
+            } catch (_: Throwable) {
+            }
         }
     }
 

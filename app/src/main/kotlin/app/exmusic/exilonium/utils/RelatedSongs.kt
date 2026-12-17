@@ -8,6 +8,8 @@ import app.exmusic.exilonium.service.LOCAL_KEY_PREFIX
 import app.exmusic.providers.innertube.Innertube
 import app.exmusic.providers.innertube.models.bodies.NextBody
 import app.exmusic.providers.innertube.requests.relatedPage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Asks YouTube what it would play next to [seed] and keeps the songs it names, so that quick picks
@@ -22,18 +24,22 @@ suspend fun storeRelatedPage(seed: MediaItem): Result<Innertube.RelatedPage>? {
     val songs = result?.getOrNull()?.songs.orEmpty()
 
     if (songs.isNotEmpty()) {
-        runCatching {
-            Database.internal.runInTransaction {
-                Database.insert(seed)
-                Database.clearRelatedSongsOf(seed.mediaId)
+        withContext(Dispatchers.IO) {
+            runCatching {
+                Database.internal.runInTransaction {
+                    Database.insert(seed)
+                    Database.clearRelatedSongsOf(seed.mediaId)
 
-                songs.forEach { song ->
-                    Database.insert(song.asMediaItem)
-                    Database.insert(
-                        RelatedSongMap(
-                            songId = seed.mediaId,
-                            relatedSongId = song.key
-                        )
+                    songs.forEach { song ->
+                        Database.insert(song.asMediaItem)
+                    }
+                    Database.insertRelatedSongMaps(
+                        songs.map { song ->
+                            RelatedSongMap(
+                                songId = seed.mediaId,
+                                relatedSongId = song.key
+                            )
+                        }
                     )
                 }
             }

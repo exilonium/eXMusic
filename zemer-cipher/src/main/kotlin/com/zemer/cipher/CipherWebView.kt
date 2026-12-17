@@ -171,7 +171,10 @@ class CipherWebView private constructor(
     private inline fun <T> T.resumeSafely(block: (T) -> Unit) {
         // A continuation cancelled by withTimeout may already be completed; never let that
         // throw out of a WebView callback.
-        runCatching { block(this) }
+        try {
+            block(this)
+        } catch (_: Throwable) {
+        }
     }
 
     /**
@@ -559,13 +562,18 @@ function discoverAndInit() {
         }.onFailure { Timber.tag(TAG).w("WebView teardown threw: $it") }
     }
 
-    private fun escapeJsString(s: String): String {
-        return s.replace("\\", "\\\\")
-            .replace("'", "\\'")
-            .replace("\"", "\\\"")
-            .replace("\n", "\\n")
-            .replace("\r", "\\r")
-            .replace("\t", "\\t")
+    private fun escapeJsString(s: String): String = buildString(s.length + 8) {
+        for (ch in s) {
+            when (ch) {
+                '\\' -> append("\\\\")
+                '\'' -> append("\\'")
+                '"' -> append("\\\"")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> append(ch)
+            }
+        }
     }
 
     companion object {
@@ -610,9 +618,9 @@ function discoverAndInit() {
                     Timber.tag(TAG).d("Sig: expression-based export: $expr")
                     add("window._cipherSigFunc = function(sig) { try { return $expr; } catch(e) { return null; } };")
                 } else if (sigFuncName != null) {
-                    val sigConstArgs = sigInfo?.constantArgs
-                    val preprocessFunc = sigInfo?.preprocessFunc
-                    val preprocessArgs = sigInfo?.preprocessArgs
+                    val sigConstArgs = sigInfo.constantArgs
+                    val preprocessFunc = sigInfo.preprocessFunc
+                    val preprocessArgs = sigInfo.preprocessArgs
 
                     if (!sigConstArgs.isNullOrEmpty() && preprocessFunc != null && !preprocessArgs.isNullOrEmpty()) {
                         val mainArgsStr = sigConstArgs.joinToString(", ")
@@ -638,7 +646,7 @@ function discoverAndInit() {
                     Timber.tag(TAG).d("N: expression-based export: ${expr.take(80)}")
                     add("window._nTransformFunc = function(n) { try { return $expr; } catch(e) { return n; } };")
                 } else if (nFuncName != null) {
-                    val nConstArgs = nFuncInfo?.constantArgs
+                    val nConstArgs = nFuncInfo.constantArgs
                     if (!nConstArgs.isNullOrEmpty()) {
                         val argsStr = nConstArgs.joinToString(", ")
                         Timber.tag(TAG).d("N-function needs wrapper with constant args: $argsStr")
@@ -661,13 +669,19 @@ function discoverAndInit() {
 
             return if (exports.isNotEmpty()) {
                 val exportCode = "; " + exports.joinToString(" ")
-                val modified = playerJs.replace("})(_yt_player);", "$exportCode })(_yt_player);")
-                if (modified == playerJs) {
-                    Timber.tag(TAG).w("Export injection point '})(_yt_player);' not found, appending exports")
+                val marker = "})(_yt_player);"
+                val idx = playerJs.indexOf(marker)
+                if (idx == -1) {
+                    Timber.tag(TAG).w("Export injection point '$marker' not found, appending exports")
                     playerJs + "\n" + exportCode
                 } else {
                     Timber.tag(TAG).d("Exports injected into IIFE closure")
-                    modified
+                    buildString(playerJs.length + exportCode.length + 1) {
+                        append(playerJs, 0, idx)
+                        append(exportCode)
+                        append(' ')
+                        append(playerJs, idx, playerJs.length)
+                    }
                 }
             } else {
                 Timber.tag(TAG).w("No exports to inject")

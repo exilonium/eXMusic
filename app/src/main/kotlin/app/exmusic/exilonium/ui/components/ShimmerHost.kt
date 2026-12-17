@@ -6,10 +6,11 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import com.valentinilk.shimmer.shimmer
 
@@ -24,13 +25,16 @@ fun ShimmerHost(
     verticalArrangement = verticalArrangement,
     modifier = modifier
         .shimmer()
-        .graphicsLayer(alpha = 0.99f)
-        .drawWithContent {
-            drawContent()
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color.Black, Color.Transparent)),
-                blendMode = BlendMode.DstIn
-            )
+        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        .drawWithCache {
+            val brush = Brush.verticalGradient(listOf(Color.Black, Color.Transparent))
+            onDrawWithContent {
+                drawContent()
+                drawRect(
+                    brush = brush,
+                    blendMode = BlendMode.DstIn
+                )
+            }
         },
     content = content
 )

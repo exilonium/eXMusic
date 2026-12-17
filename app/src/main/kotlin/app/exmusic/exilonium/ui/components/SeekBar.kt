@@ -66,9 +66,11 @@ import app.exmusic.exilonium.utils.performThresholdHaptic
 import app.exmusic.exilonium.utils.performTickHaptic
 import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.semiBold
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -129,16 +131,23 @@ fun SeekBar(
     }
 
     val bufferedFraction = range.fractionOf(binder.player.bufferedPosition)
-    val diskCachedFraction = remember(media.id, formatContentLength, position / 2000L) {
-        if (media.id.startsWith(LOCAL_KEY_PREFIX)) return@remember 1f
-
-        val contentLength = formatContentLength
-            ?.takeIf { it > 0L }
-            ?: ContentMetadata.getContentLength(binder.cache.getContentMetadata(media.id))
-        if (contentLength > 0L) {
-            (binder.cache.getCachedBytes(media.id, 0L, contentLength).toFloat() / contentLength)
-                .coerceIn(0f, 1f)
-        } else 0f
+    var diskCachedFraction by remember(media.id) {
+        mutableFloatStateOf(if (media.id.startsWith(LOCAL_KEY_PREFIX)) 1f else 0f)
+    }
+    LaunchedEffect(media.id, formatContentLength, position / 2000L) {
+        if (media.id.startsWith(LOCAL_KEY_PREFIX)) {
+            diskCachedFraction = 1f
+            return@LaunchedEffect
+        }
+        diskCachedFraction = withContext(Dispatchers.IO) {
+            val contentLength = formatContentLength
+                ?.takeIf { it > 0L }
+                ?: ContentMetadata.getContentLength(binder.cache.getContentMetadata(media.id))
+            if (contentLength > 0L) {
+                (binder.cache.getCachedBytes(media.id, 0L, contentLength).toFloat() / contentLength)
+                    .coerceIn(0f, 1f)
+            } else 0f
+        }
     }
     val cachedFraction = maxOf(bufferedFraction, diskCachedFraction)
 

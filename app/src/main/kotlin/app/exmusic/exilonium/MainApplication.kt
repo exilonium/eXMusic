@@ -121,6 +121,7 @@ import app.exmusic.providers.innertube.VisitorData
 import app.exmusic.providers.innertube.models.bodies.BrowseBody
 import app.exmusic.providers.innertube.requests.playlistPage
 import app.exmusic.providers.innertube.requests.song
+import app.exmusic.providers.utils.sharedHttpClient
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -149,6 +150,7 @@ import io.ktor.client.plugins.HttpTimeout
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
@@ -158,7 +160,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 private const val TAG = "MainActivity"
-private val coroutineScope = CoroutineScope(Dispatchers.IO)
+private val coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 // Viewmodel in order to avoid recreating the entire Player state (WORKAROUND)
 class MainViewModel : ViewModel() {
@@ -566,6 +568,8 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
         super.onCreate()
 
         coroutineScope.launch {
+            VisitorData.restore(DataPreferences.visitorData)
+            VisitorData.onMinted = { DataPreferences.visitorData = it }
             DatabaseDependency.instance
             if (PlayerPreferences.persistentQueue) {
                 val queue = Database.queue()
@@ -578,8 +582,6 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
             if (period.period != null) VersionCheckWorker.checkNow(this@MainApplication)
         }
         Dependencies.prewarmCache()
-        VisitorData.restore(DataPreferences.visitorData)
-        VisitorData.onMinted = { DataPreferences.visitorData = it }
 
         MonetCompat.enablePaletteCompat()
         ServiceNotifications.createAll()
@@ -599,6 +601,7 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
                     val videoId = match.groupValues[1]
                     if (url.endsWith("/maxresdefault.jpg")) return@Interceptor chain.proceed()
 
+                    var originalFailedResult: coil3.request.ImageResult? = null
                     for (quality in YTIMG_QUALITIES) {
                         val candidate = "https://i.ytimg.com/vi/$videoId/$quality.jpg"
                         val result = chain.withRequest(
@@ -610,9 +613,10 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
                             }
                             return@Interceptor result
                         }
+                        if (candidate == url) originalFailedResult = result
                     }
 
-                    chain.proceed()
+                    originalFailedResult ?: chain.proceed()
                 }
             )
             // Google's image CDN can take >10s to derive an uncached artwork variant, which
@@ -622,7 +626,7 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
                 // four-parameter overload over the deprecated single-parameter one
                 KtorNetworkFetcherFactory(
                     httpClient = {
-                        HttpClient(OkHttp) {
+                        sharedHttpClient.config {
                             install(HttpTimeout) {
                                 connectTimeoutMillis = 10_000
                                 socketTimeoutMillis = 30_000

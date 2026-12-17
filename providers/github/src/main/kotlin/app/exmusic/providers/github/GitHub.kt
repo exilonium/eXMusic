@@ -1,7 +1,7 @@
 package app.exmusic.providers.github
 
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
+import app.exmusic.providers.utils.LenientJson
+import app.exmusic.providers.utils.sharedHttpClient
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.HttpRequestBuilder
@@ -10,7 +10,6 @@ import io.ktor.client.request.parameter
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
-import kotlinx.serialization.json.Json
 
 private const val API_VERSION = "2022-11-28"
 private const val CONTENT_TYPE = "application"
@@ -18,17 +17,13 @@ private const val CONTENT_SUBTYPE = "vnd.github+json"
 
 object GitHub {
     internal val httpClient by lazy {
-        HttpClient(CIO) {
+        sharedHttpClient.config {
             val contentType = ContentType(CONTENT_TYPE, CONTENT_SUBTYPE)
 
             install(ContentNegotiation) {
-                val json = Json {
-                    ignoreUnknownKeys = true
-                }
-
-                json(json)
+                json(LenientJson)
                 json(
-                    json = json,
+                    json = LenientJson,
                     contentType = contentType
                 )
             }

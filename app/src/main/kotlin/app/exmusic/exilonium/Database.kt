@@ -280,6 +280,9 @@ interface DatabaseAccessor {
     @Query("SELECT * FROM Song WHERE id = :id")
     fun song(id: String): Flow<Song?>
 
+    @Query("SELECT * FROM Song WHERE id = :id LIMIT 1")
+    suspend fun songOnce(id: String): Song?
+
     @Query("SELECT likedAt FROM Song WHERE id = :songId")
     fun likedAt(songId: String): Flow<Long?>
 
@@ -399,55 +402,67 @@ interface DatabaseAccessor {
     @Query("SELECT * FROM Playlist WHERE id = :id")
     fun playlistWithSongs(id: Long): Flow<PlaylistWithSongs?>
 
-    @Transaction
     @Query(
         """
-        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail FROM Playlist
-        ORDER BY name COLLATE NOCASE ASC
+        SELECT Playlist.id, Playlist.name, COUNT(SongPlaylistMap.songId) AS songCount, Playlist.thumbnail
+        FROM Playlist
+        LEFT JOIN SongPlaylistMap ON Playlist.id = SongPlaylistMap.playlistId
+        GROUP BY Playlist.id
+        ORDER BY Playlist.name COLLATE NOCASE ASC
         """
     )
     fun playlistPreviewsByNameAsc(): Flow<List<PlaylistPreview>>
 
-    @Transaction
     @Query(
         """
-        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail FROM Playlist
-        ORDER BY ROWID ASC
+        SELECT Playlist.id, Playlist.name, COUNT(SongPlaylistMap.songId) AS songCount, Playlist.thumbnail
+        FROM Playlist
+        LEFT JOIN SongPlaylistMap ON Playlist.id = SongPlaylistMap.playlistId
+        GROUP BY Playlist.id
+        ORDER BY Playlist.ROWID ASC
         """
     )
     fun playlistPreviewsByDateAddedAsc(): Flow<List<PlaylistPreview>>
 
-    @Transaction
     @Query(
         """
-        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail FROM Playlist
+        SELECT Playlist.id, Playlist.name, COUNT(SongPlaylistMap.songId) AS songCount, Playlist.thumbnail
+        FROM Playlist
+        LEFT JOIN SongPlaylistMap ON Playlist.id = SongPlaylistMap.playlistId
+        GROUP BY Playlist.id
         ORDER BY songCount ASC
         """
     )
     fun playlistPreviewsByDateSongCountAsc(): Flow<List<PlaylistPreview>>
 
-    @Transaction
     @Query(
         """
-        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail FROM Playlist
-        ORDER BY name COLLATE NOCASE DESC
+        SELECT Playlist.id, Playlist.name, COUNT(SongPlaylistMap.songId) AS songCount, Playlist.thumbnail
+        FROM Playlist
+        LEFT JOIN SongPlaylistMap ON Playlist.id = SongPlaylistMap.playlistId
+        GROUP BY Playlist.id
+        ORDER BY Playlist.name COLLATE NOCASE DESC
         """
     )
     fun playlistPreviewsByNameDesc(): Flow<List<PlaylistPreview>>
 
-    @Transaction
     @Query(
         """
-        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail FROM Playlist
-        ORDER BY ROWID DESC
+        SELECT Playlist.id, Playlist.name, COUNT(SongPlaylistMap.songId) AS songCount, Playlist.thumbnail
+        FROM Playlist
+        LEFT JOIN SongPlaylistMap ON Playlist.id = SongPlaylistMap.playlistId
+        GROUP BY Playlist.id
+        ORDER BY Playlist.ROWID DESC
         """
     )
     fun playlistPreviewsByDateAddedDesc(): Flow<List<PlaylistPreview>>
 
-    @Transaction
     @Query(
         """
-        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail FROM Playlist
+        SELECT Playlist.id, Playlist.name, COUNT(SongPlaylistMap.songId) AS songCount, Playlist.thumbnail
+        FROM Playlist
+        LEFT JOIN SongPlaylistMap ON Playlist.id = SongPlaylistMap.playlistId
+        GROUP BY Playlist.id
         ORDER BY songCount DESC
         """
     )
@@ -607,7 +622,7 @@ interface DatabaseAccessor {
     fun toggleBlacklist(songId: String)
 
     suspend fun filterBlacklistedSongs(songs: List<MediaItem>): List<MediaItem> {
-        val blacklistedIds = blacklistedIds()
+        val blacklistedIds = blacklistedIds().toHashSet()
         return songs.filter { it.mediaId !in blacklistedIds }
     }
 
@@ -668,7 +683,7 @@ interface DatabaseAccessor {
         """
         SELECT Song.* FROM Event
         JOIN Song ON Song.id = songId
-        WHERE (:now - Event.timestamp) <= :period AND
+        WHERE Event.timestamp >= (:now - :period) AND
         Song.id NOT LIKE '$LOCAL_KEY_PREFIX%'
         GROUP BY songId
         ORDER BY SUM(playTime) DESC
@@ -732,7 +747,7 @@ interface DatabaseAccessor {
                 UNION
                 SELECT songId FROM (
                     SELECT songId FROM Event
-                    WHERE (:now - timestamp) <= :period
+                    WHERE timestamp >= (:now - :period)
                     GROUP BY songId
                     ORDER BY SUM(playTime) DESC
                     LIMIT 5
@@ -787,8 +802,8 @@ interface DatabaseAccessor {
         limit: Int = 10
     ): Flow<List<Song>>
 
-    @Query("SELECT COUNT(1) FROM RelatedSongMap WHERE songId = :songId")
-    fun relatedSongsCount(songId: String): Int
+    @Query("SELECT EXISTS(SELECT 1 FROM RelatedSongMap WHERE songId = :songId)")
+    fun hasRelatedSongs(songId: String): Boolean
 
     @Query("DELETE FROM RelatedSongMap")
     fun clearRelatedSongs()
@@ -801,6 +816,9 @@ interface DatabaseAccessor {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insert(relatedSongMap: RelatedSongMap)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    fun insertRelatedSongMaps(relatedSongMaps: List<RelatedSongMap>)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     @Throws(SQLException::class)
@@ -823,6 +841,9 @@ interface DatabaseAccessor {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insert(song: Song): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    fun insertSongs(songs: List<Song>)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     fun insert(queuedMediaItems: List<QueuedMediaItem>)
@@ -939,7 +960,7 @@ interface DatabaseAccessor {
         RelatedSongMap::class
     ],
     views = [SortedSongPlaylistMap::class],
-    version = 31,
+    version = 32,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -967,7 +988,8 @@ interface DatabaseAccessor {
         AutoMigration(from = 27, to = 28),
         AutoMigration(from = 28, to = 29),
         AutoMigration(from = 29, to = 30),
-        AutoMigration(from = 30, to = 31)
+        AutoMigration(from = 30, to = 31),
+        AutoMigration(from = 31, to = 32)
     ]
 )
 @TypeConverters(Converters::class)

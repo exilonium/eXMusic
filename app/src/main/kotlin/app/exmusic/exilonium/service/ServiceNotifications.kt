@@ -65,7 +65,6 @@ abstract class NotificationChannels {
         ) = runCatching {
             handler.post {
                 val manager = context.notificationManager
-                upsertChannel(context)
                 val (id, notif) = createNotification(context, notification)
                 manager.notify(id, notif)
             }
@@ -77,7 +76,6 @@ abstract class NotificationChannels {
             notification: NotificationCompat.Builder.() -> NotificationCompat.Builder
         ) = runCatching {
             handler.post {
-                upsertChannel(context)
                 val (id, notif) = createNotification(context, notification)
                 s.startForeground(id, notif)
             }

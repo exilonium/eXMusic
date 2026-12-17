@@ -1,7 +1,7 @@
 package app.exmusic.providers.translate
 
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
+import app.exmusic.providers.utils.LenientJson
+import app.exmusic.providers.utils.sharedHttpClient
 import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.UserAgent
@@ -11,18 +11,12 @@ import io.ktor.client.request.accept
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
-import kotlinx.serialization.json.Json
 
 object Translate {
     internal val client by lazy {
-        HttpClient(CIO) {
+        sharedHttpClient.config {
             install(ContentNegotiation) {
-                json(
-                    Json {
-                        isLenient = true
-                        ignoreUnknownKeys = true
-                    }
-                )
+                json(LenientJson)
             }
 
             install(HttpRequestRetry) {

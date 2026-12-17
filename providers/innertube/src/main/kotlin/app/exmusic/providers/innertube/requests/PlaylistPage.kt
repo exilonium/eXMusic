@@ -19,6 +19,7 @@ suspend fun Innertube.playlistPage(body: BrowseBody) = runCatchingCancellable {
     val response = client.post(BROWSE) {
         setBody(body)
         body.context.apply()
+        mask("contents,header")
     }.body<BrowseResponse>()
 
     if (response.contents?.twoColumnBrowseResultsRenderer == null) {
@@ -159,6 +160,7 @@ suspend fun Innertube.playlistPage(body: ContinuationBody) = runCatchingCancella
         parameter("ctoken", body.continuation)
         parameter("type", "next")
         body.context.apply()
+        mask("continuationContents")
     }.body<ContinuationResponse>()
 
     response

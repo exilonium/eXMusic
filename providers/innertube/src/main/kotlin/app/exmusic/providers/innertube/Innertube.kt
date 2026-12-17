@@ -4,6 +4,8 @@ import app.exmusic.providers.innertube.models.MusicNavigationButtonRenderer
 import app.exmusic.providers.innertube.models.NavigationEndpoint
 import app.exmusic.providers.innertube.models.Runs
 import app.exmusic.providers.innertube.models.Thumbnail
+import app.exmusic.providers.utils.SharedJson
+import app.exmusic.providers.utils.sharedHttpClient
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpRequestTimeoutException
@@ -41,11 +43,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-internal val json = Json {
-    ignoreUnknownKeys = true
-    explicitNulls = false
-    encodeDefaults = true
-}
+internal val json = SharedJson
 
 object Innertube {
     private val OriginInterceptor = createClientPlugin("OriginInterceptor") {
@@ -88,7 +86,7 @@ object Innertube {
     private val PROBE_TIMEOUT = 5.seconds
 
     val logger: Logger = LoggerFactory.getLogger(Innertube::class.java)
-    val baseClient = HttpClient(OkHttp) {
+    val baseClient = sharedHttpClient.config {
         expectSuccess = true
 
         HttpResponseValidator {
@@ -107,29 +105,18 @@ object Innertube {
             socketTimeoutMillis = SOCKET_TIMEOUT.inWholeMilliseconds
         }
 
-        engine {
-            config {
-                retryOnConnectionFailure(true)
-
-                // Resolving a song is several requests to the same two hosts in a row, and holding
-                // the sockets open across them saves a handshake each time
-                dispatcher(Dispatcher().apply { maxRequestsPerHost = MAX_REQUESTS_PER_HOST })
-                connectionPool(ConnectionPool(IDLE_CONNECTIONS, KEEP_ALIVE.inWholeMinutes, TimeUnit.MINUTES))
-            }
-        }
-
         install(ContentNegotiation) {
             json(json)
         }
 
         install(ContentEncoding) {
-            brotli(1.0f)
-            gzip(0.9f)
+            gzip(1.0f)
+            brotli(0.9f)
             deflate(0.8f)
         }
 
         install(Logging) {
-            level = LogLevel.INFO
+            level = LogLevel.NONE
         }
 
         install(OriginInterceptor)
@@ -156,7 +143,7 @@ object Innertube {
      * carries none of the API plumbing: the googlevideo hosts want the headers of the client the
      * URL was minted for, and nothing else.
      */
-    internal val probeClient = HttpClient(OkHttp) {
+    internal val probeClient = sharedHttpClient.config {
         expectSuccess = false
 
         install(HttpTimeout) {

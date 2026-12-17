@@ -80,7 +80,7 @@ data class Context(
                 put("Referer", "$origin/")
             }
 
-        private companion object {
+        internal companion object {
             const val ORIGIN = "https://www.youtube.com"
             const val MUSIC_ORIGIN = "https://music.youtube.com"
         }

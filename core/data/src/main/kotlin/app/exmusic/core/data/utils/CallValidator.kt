@@ -80,7 +80,7 @@ value class Whitelist(private val map: WhitelistMap = mapOf()) {
     companion object {
         fun parse(parser: XmlResourceParser) = Whitelist(
             buildMap {
-                runCatching {
+                try {
                     var event = parser.next()
 
                     while (event != XmlResourceParser.END_DOCUMENT) {
@@ -89,6 +89,7 @@ value class Whitelist(private val map: WhitelistMap = mapOf()) {
 
                         event = parser.next()
                     }
+                } catch (_: Exception) {
                 }
             }
         )

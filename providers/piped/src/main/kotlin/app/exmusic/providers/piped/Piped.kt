@@ -6,10 +6,10 @@ import app.exmusic.providers.piped.models.Playlist
 import app.exmusic.providers.piped.models.PlaylistPreview
 import app.exmusic.providers.piped.models.Session
 import app.exmusic.providers.piped.models.authenticatedWith
+import app.exmusic.providers.utils.LenientJson
 import app.exmusic.providers.utils.runCatchingCancellable
-import io.ktor.client.HttpClient
+import app.exmusic.providers.utils.sharedHttpClient
 import io.ktor.client.call.body
-import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -29,27 +29,22 @@ import io.ktor.http.Url
 import io.ktor.http.appendPathSegments
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.Serializable
 import java.util.UUID
 
 operator fun Url.div(path: String) = URLBuilder(this).apply { appendPathSegments(path) }.build()
-operator fun JsonElement.div(key: String) = jsonObject[key]!!
 
 object Piped {
+    @Serializable
+    private data class MessageResponse(val message: String)
+
+    @Serializable
+    private data class LoginResponse(val token: String)
+
     private val client by lazy {
-        HttpClient(CIO) {
+        sharedHttpClient.config {
             install(ContentNegotiation) {
-                json(
-                    Json {
-                        isLenient = true
-                        ignoreUnknownKeys = true
-                    }
-                )
+                json(LenientJson)
             }
 
             install(HttpRequestRetry) {
@@ -71,21 +66,17 @@ object Piped {
         }
     }
 
-    private val mutex = Mutex()
-
     private suspend fun request(
         session: Session,
         endpoint: String,
         block: HttpRequestBuilder.() -> Unit = { }
-    ) = mutex.withLock {
-        client.request(url = session.apiBaseUrl / endpoint) {
-            block()
-            header("Authorization", session.token)
-        }
+    ) = client.request(url = session.apiBaseUrl / endpoint) {
+        block()
+        header("Authorization", session.token)
     }
 
     private suspend fun HttpResponse.isOk() =
-        (body<JsonElement>() / "message").jsonPrimitive.content == "ok"
+        body<MessageResponse>().message == "ok"
 
     suspend fun getInstances() = runCatchingCancellable {
         client.get("https://piped-instances.kavin.rocks/").body<List<Instance>>()
@@ -93,11 +84,9 @@ object Piped {
 
     suspend fun login(apiBaseUrl: Url, username: String, password: String) =
         runCatchingCancellable {
-            apiBaseUrl authenticatedWith (
-                client.post(apiBaseUrl / "login") {
-                    setBody(mapOf("username" to username, "password" to password))
-                }.body<JsonElement>() / "token"
-                ).jsonPrimitive.content
+            apiBaseUrl authenticatedWith client.post(apiBaseUrl / "login") {
+                setBody(mapOf("username" to username, "password" to password))
+            }.body<LoginResponse>().token
         }
 
     val playlist = Playlists()
