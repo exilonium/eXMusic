@@ -8,8 +8,20 @@ data class SearchSuggestionsResponse(
 ) {
     @Serializable
     data class Content(
-        val searchSuggestionsSectionRenderer: SearchSuggestionsSectionRenderer?
+        val searchSuggestionsSectionRenderer: SearchSuggestionsSectionRenderer?,
+        val sectionListRenderer: SectionListRenderer? = null
     ) {
+        @Serializable
+        data class SectionListRenderer(
+            val contents: List<SectionContent>?
+        ) {
+            @Serializable
+            data class SectionContent(
+                val musicShelfRenderer: SearchSuggestionsSectionRenderer? = null,
+                val searchSuggestionsSectionRenderer: SearchSuggestionsSectionRenderer? = null
+            )
+        }
+
         @Serializable
         data class SearchSuggestionsSectionRenderer(
             val contents: List<Content>?

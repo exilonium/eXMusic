@@ -13,18 +13,17 @@ import io.ktor.client.request.setBody
 suspend fun Innertube.searchSuggestions(body: SearchSuggestionsBody) = runCatchingCancellable {
     val response = client.post(SEARCH_SUGGESTIONS) {
         setBody(body)
-        @Suppress("all")
-        mask(
-            "contents.searchSuggestionsSectionRenderer.contents(" +
-                "searchSuggestionRenderer.navigationEndpoint.searchEndpoint.query," +
-                "$MUSIC_RESPONSIVE_LIST_ITEM_RENDERER_MASK)"
-        )
     }.body<SearchSuggestionsResponse>()
 
     val contents = response
         .contents
-        ?.mapNotNull { it.searchSuggestionsSectionRenderer?.contents }
-        ?.flatten()
+        ?.flatMap { content ->
+            content.searchSuggestionsSectionRenderer?.contents
+                ?: content.sectionListRenderer?.contents?.flatMap { section ->
+                    (section.musicShelfRenderer?.contents
+                        ?: section.searchSuggestionsSectionRenderer?.contents).orEmpty()
+                }.orEmpty()
+        }
         .orEmpty()
 
     Innertube.SearchSuggestions(
