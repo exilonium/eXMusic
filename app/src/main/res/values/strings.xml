@@ -70,7 +70,7 @@
     <string name="no">No</string>
     <string name="stop">Stop</string>
     <string name="set">Set</string>
-    <string name="hide">Hide from library</string>
+    <string name="hide">Delete from library</string>
     <string name="rename">Rename</string>
     <string name="delete">Delete</string>
     <string name="reset">Reset</string>
@@ -92,7 +92,7 @@
     <string name="remove_from_queue">Remove from queue</string>
     <string name="remove_from_playlist">Remove from playlist</string>
     <string name="removed_from_playlist">Removed from playlist</string>
-    <string name="remove_from_cache">Remove from offline</string>
+    <string name="remove_from_cache">Remove from cache</string>
     <string name="remove_from_history">Remove from history</string>
     <string name="removed_from_history">Removed from history</string>
     <string name="undo">Undo</string>
