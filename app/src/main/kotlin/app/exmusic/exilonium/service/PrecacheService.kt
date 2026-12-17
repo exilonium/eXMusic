@@ -144,7 +144,7 @@ class PrecacheService : DownloadService(
     private fun ensureSongLabel(mediaId: String) {
         if (songLabels.containsKey(mediaId)) return
         coroutineScope.launch {
-            val song = Database.song(mediaId).firstOrNull() ?: return@launch
+            val song = Database.songOnce(mediaId) ?: return@launch
             formatSongLabel(song.title, song.artistsText)?.let { songLabels[mediaId] = it }
         }
     }

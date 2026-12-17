@@ -158,4 +158,4 @@ fun Context.musicFilesAsFlow(): StateFlow<List<Song>> = flow {
     }
 }.distinctUntilChanged()
     .onEach { songs -> transaction { Database.insertSongs(songs) } }
-    .stateIn(mediaScope, SharingStarted.Eagerly, listOf())
+    .stateIn(mediaScope, SharingStarted.WhileSubscribed(5_000), listOf())

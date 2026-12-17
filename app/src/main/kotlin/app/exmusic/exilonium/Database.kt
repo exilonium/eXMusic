@@ -280,6 +280,9 @@ interface DatabaseAccessor {
     @Query("SELECT * FROM Song WHERE id = :id")
     fun song(id: String): Flow<Song?>
 
+    @Query("SELECT * FROM Song WHERE id = :id LIMIT 1")
+    suspend fun songOnce(id: String): Song?
+
     @Query("SELECT likedAt FROM Song WHERE id = :songId")
     fun likedAt(songId: String): Flow<Long?>
 
@@ -399,55 +402,67 @@ interface DatabaseAccessor {
     @Query("SELECT * FROM Playlist WHERE id = :id")
     fun playlistWithSongs(id: Long): Flow<PlaylistWithSongs?>
 
-    @Transaction
     @Query(
         """
-        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail FROM Playlist
-        ORDER BY name COLLATE NOCASE ASC
+        SELECT Playlist.id, Playlist.name, COUNT(SongPlaylistMap.songId) AS songCount, Playlist.thumbnail
+        FROM Playlist
+        LEFT JOIN SongPlaylistMap ON Playlist.id = SongPlaylistMap.playlistId
+        GROUP BY Playlist.id
+        ORDER BY Playlist.name COLLATE NOCASE ASC
         """
     )
     fun playlistPreviewsByNameAsc(): Flow<List<PlaylistPreview>>
 
-    @Transaction
     @Query(
         """
-        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail FROM Playlist
-        ORDER BY ROWID ASC
+        SELECT Playlist.id, Playlist.name, COUNT(SongPlaylistMap.songId) AS songCount, Playlist.thumbnail
+        FROM Playlist
+        LEFT JOIN SongPlaylistMap ON Playlist.id = SongPlaylistMap.playlistId
+        GROUP BY Playlist.id
+        ORDER BY Playlist.ROWID ASC
         """
     )
     fun playlistPreviewsByDateAddedAsc(): Flow<List<PlaylistPreview>>
 
-    @Transaction
     @Query(
         """
-        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail FROM Playlist
+        SELECT Playlist.id, Playlist.name, COUNT(SongPlaylistMap.songId) AS songCount, Playlist.thumbnail
+        FROM Playlist
+        LEFT JOIN SongPlaylistMap ON Playlist.id = SongPlaylistMap.playlistId
+        GROUP BY Playlist.id
         ORDER BY songCount ASC
         """
     )
     fun playlistPreviewsByDateSongCountAsc(): Flow<List<PlaylistPreview>>
 
-    @Transaction
     @Query(
         """
-        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail FROM Playlist
-        ORDER BY name COLLATE NOCASE DESC
+        SELECT Playlist.id, Playlist.name, COUNT(SongPlaylistMap.songId) AS songCount, Playlist.thumbnail
+        FROM Playlist
+        LEFT JOIN SongPlaylistMap ON Playlist.id = SongPlaylistMap.playlistId
+        GROUP BY Playlist.id
+        ORDER BY Playlist.name COLLATE NOCASE DESC
         """
     )
     fun playlistPreviewsByNameDesc(): Flow<List<PlaylistPreview>>
 
-    @Transaction
     @Query(
         """
-        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail FROM Playlist
-        ORDER BY ROWID DESC
+        SELECT Playlist.id, Playlist.name, COUNT(SongPlaylistMap.songId) AS songCount, Playlist.thumbnail
+        FROM Playlist
+        LEFT JOIN SongPlaylistMap ON Playlist.id = SongPlaylistMap.playlistId
+        GROUP BY Playlist.id
+        ORDER BY Playlist.ROWID DESC
         """
     )
     fun playlistPreviewsByDateAddedDesc(): Flow<List<PlaylistPreview>>
 
-    @Transaction
     @Query(
         """
-        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail FROM Playlist
+        SELECT Playlist.id, Playlist.name, COUNT(SongPlaylistMap.songId) AS songCount, Playlist.thumbnail
+        FROM Playlist
+        LEFT JOIN SongPlaylistMap ON Playlist.id = SongPlaylistMap.playlistId
+        GROUP BY Playlist.id
         ORDER BY songCount DESC
         """
     )
