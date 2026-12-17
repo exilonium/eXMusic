@@ -27,8 +27,5 @@ val defaultStill = ContentTransform(
 val TransitionScope<*>.isStacking: Boolean
     get() = initialState == null && targetState != null
 
-val TransitionScope<*>.isUnstacking: Boolean
-    get() = initialState != null && targetState == null
-
 val TransitionScope<*>.isStill: Boolean
     get() = initialState == null && targetState == null

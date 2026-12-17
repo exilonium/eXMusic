@@ -318,5 +318,3 @@ class EqualizerIntentBundleAccessor(val extras: Bundle = Bundle()) : BundleAcces
         @ContentType
         set
 }
-
-inline val Bundle.equalizerIntentBundle get() = EqualizerIntentBundleAccessor(this)

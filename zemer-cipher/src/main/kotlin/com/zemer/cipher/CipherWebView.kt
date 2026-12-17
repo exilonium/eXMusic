@@ -405,15 +405,6 @@ function discoverAndInit() {
     }
 
     @JavascriptInterface
-    fun onNDiscoveryDone(funcName: String, info: String) {
-        Timber.tag(TAG).d("Legacy onNDiscoveryDone: funcName=$funcName, info=$info")
-        if (funcName.isNotEmpty()) {
-            discoveredNFuncName = funcName
-            nFunctionAvailable = true
-        }
-    }
-
-    @JavascriptInterface
     fun onPlayerJsLoaded() {
         Timber.tag(TAG).d("=== PLAYER.JS LOAD COMPLETE ===")
         Timber.tag(TAG).d("sigFunctionAvailable=$sigFunctionAvailable")

@@ -50,8 +50,7 @@ class RangeHandlerDataSourceFactory(private val parent: DataSource.Factory) : Da
 }
 
 class CatchingDataSourceFactory(
-    private val parent: DataSource.Factory,
-    private val onError: ((Throwable) -> Unit)?
+    private val parent: DataSource.Factory
 ) : DataSource.Factory {
     inner class Source(private val parent: DataSource) : DataSource by parent {
         override fun open(dataSpec: DataSpec) = runCatching {
@@ -64,7 +63,7 @@ class CatchingDataSourceFactory(
                 /* message = */ "Unknown playback error",
                 /* cause = */ ex,
                 /* errorCode = */ PlaybackException.ERROR_CODE_UNSPECIFIED
-            ).also { onError?.invoke(it) }
+            )
         }
 
         override fun getResponseHeaders(): Map<String, List<String>> = parent.responseHeaders
@@ -74,12 +73,7 @@ class CatchingDataSourceFactory(
 }
 
 fun DataSource.Factory.handleRangeErrors(): DataSource.Factory = RangeHandlerDataSourceFactory(this)
-fun DataSource.Factory.handleUnknownErrors(
-    onError: ((Throwable) -> Unit)? = null
-): DataSource.Factory = CatchingDataSourceFactory(
-    parent = this,
-    onError = onError
-)
+fun DataSource.Factory.handleUnknownErrors(): DataSource.Factory = CatchingDataSourceFactory(this)
 
 class FallbackDataSourceFactory(
     private val upstream: DataSource.Factory,

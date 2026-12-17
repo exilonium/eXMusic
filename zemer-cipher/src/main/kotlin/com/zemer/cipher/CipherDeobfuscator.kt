@@ -31,13 +31,6 @@ object CipherDeobfuscator {
     // the life of the process — the staleness that previously required an app restart to recover.
     private var builtConfigEpoch = -1
 
-    /**
-     * The `player_ias` hash last used to decipher a web stream (sig/n), or null if none yet.
-     * Diagnostic only — surfaced in the song-details sheet. Direct-URL clients
-     * (ANDROID_VR/IOS) never run the cipher, so this reflects the last *web* stream.
-     */
-    val lastUsedPlayerHash: String?
-        get() = currentPlayerHash
     // CipherWebView has single-shot continuation slots — serialize all calls
     private val deobfuscateMutex = Mutex()
 

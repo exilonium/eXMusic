@@ -130,10 +130,7 @@ object LrcParser {
         ) : Line
     }
 
-    fun parse(
-        raw: String,
-        @Suppress("UNUSED_PARAMETER") logging: Boolean = false
-    ) = raw.lineSequence()
+    fun parse(raw: String) = raw.lineSequence()
         .mapNotNull { line -> line.substringBefore('#').trim().takeIf { it.isNotBlank() } }
         .map { line ->
             lyricRegex.matchEntire(line)?.let { match ->

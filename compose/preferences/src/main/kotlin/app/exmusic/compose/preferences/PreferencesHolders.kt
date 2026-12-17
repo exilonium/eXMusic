@@ -142,16 +142,6 @@ open class PreferencesHolder(
         name = name
     )
 
-    fun stringSet(
-        defaultValue: Set<String>,
-        name: String? = null
-    ) = SharedPreferencesProperty(
-        get = { getStringSet(it, null) ?: defaultValue },
-        set = { k, v -> putStringSet(k, v) },
-        default = defaultValue,
-        name = name
-    )
-
     @PublishedApi
     internal val defaultJson = Json {
         isLenient = true

@@ -75,10 +75,6 @@ object Innertube {
     private val CONNECT_TIMEOUT = 15.seconds
     private val SOCKET_TIMEOUT = 30.seconds
 
-    private const val IDLE_CONNECTIONS = 16
-    private const val MAX_REQUESTS_PER_HOST = 16
-    private val KEEP_ALIVE = 5.minutes
-
     /**
      * Short on purpose: the probe stands between the user and the first note, so a CDN that will
      * not answer quickly is better treated as unknown than waited on.
