@@ -12,6 +12,8 @@ import timber.log.Timber
 
 object CipherDeobfuscator {
     private const val TAG = "Zemer_CipherDeobfusc"
+    private val N_PARAM_REGEX = Regex("[?&]n=([^&]+)")
+    private val N_REPLACE_REGEX = Regex("([?&])n=[^&]+")
 
     lateinit var appContext: Context
         private set
@@ -166,7 +168,7 @@ object CipherDeobfuscator {
 
     private suspend fun transformNInternal(url: String): String {
         // Extract the 'n' parameter value from the URL
-        val nMatch = Regex("[?&]n=([^&]+)").find(url)
+        val nMatch = N_PARAM_REGEX.find(url)
         if (nMatch == null) {
             Timber.tag(TAG).d("No 'n' parameter found in URL, skipping transform")
             return url
@@ -187,7 +189,7 @@ object CipherDeobfuscator {
 
         // Replace n= parameter in URL
         return url.replaceFirst(
-            Regex("([?&])n=[^&]+"),
+            N_REPLACE_REGEX,
             "$1n=${Uri.encode(transformedN)}"
         )
     }

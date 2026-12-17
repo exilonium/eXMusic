@@ -300,10 +300,12 @@ class ChunkedDataSourceFactory(
     }
 }
 
+private val sharedHttpDataSourceFactory by lazy {
+    DefaultHttpDataSource.Factory()
+        .setConnectTimeoutMs(16000)
+        .setReadTimeoutMs(8000)
+        .setUserAgent("Mozilla/5.0 (Windows NT 10.0; rv:91.0) Gecko/20100101 Firefox/91.0")
+}
+
 val Context.defaultDataSource
-    get() = DefaultDataSource.Factory(
-        this,
-        DefaultHttpDataSource.Factory().setConnectTimeoutMs(16000)
-            .setReadTimeoutMs(8000)
-            .setUserAgent("Mozilla/5.0 (Windows NT 10.0; rv:91.0) Gecko/20100101 Firefox/91.0")
-    )
+    get() = DefaultDataSource.Factory(this, sharedHttpDataSourceFactory)
