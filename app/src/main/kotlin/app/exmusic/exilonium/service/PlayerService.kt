@@ -1916,9 +1916,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 }
             }
         }
-            .handleUnknownErrors {
-                uriCache.clear()
-            }
+            .handleUnknownErrors()
             // A stream URL can start serving 403s partway through, which strands playback mid-song
             // unless the URL is resolved again
             .retryIf(
@@ -1939,9 +1937,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                                 Innertube.markPlaybackFailure(videoId = mediaId, clientKey = it)
                             }
                         }
-
-                    uriCache.clear()
                 }
+                uriCache.clear()
 
                 isForbidden
             }
