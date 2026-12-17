@@ -84,10 +84,9 @@ fun stringToU8(identifier: String): String {
  * and converts it to the specific base64 representation for poTokens.
  */
 fun u8ToBase64(poToken: String): String {
-    return poToken.split(",")
-        .map { it.toUByte().toByte() }
-        .toByteArray()
-        .toByteString()
+    val parts = poToken.split(",")
+    val bytes = ByteArray(parts.size) { parts[it].toUByte().toByte() }
+    return bytes.toByteString()
         .base64()
         .replace("+", "-")
         .replace("/", "_")
@@ -97,10 +96,9 @@ fun u8ToBase64(poToken: String): String {
  * Takes the scrambled challenge, decodes it from base64, adds 97 to each byte.
  */
 private fun descramble(scrambledChallenge: String): String {
-    return base64ToByteString(scrambledChallenge)
-        .map { (it + 97).toByte() }
-        .toByteArray()
-        .decodeToString()
+    val bytes = base64ToByteString(scrambledChallenge)
+    for (i in bytes.indices) bytes[i] = (bytes[i] + 97).toByte()
+    return bytes.decodeToString()
 }
 
 /**

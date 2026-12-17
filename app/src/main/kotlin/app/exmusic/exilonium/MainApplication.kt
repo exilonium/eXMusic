@@ -121,6 +121,7 @@ import app.exmusic.providers.innertube.VisitorData
 import app.exmusic.providers.innertube.models.bodies.BrowseBody
 import app.exmusic.providers.innertube.requests.playlistPage
 import app.exmusic.providers.innertube.requests.song
+import app.exmusic.providers.utils.sharedHttpClient
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -600,6 +601,7 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
                     val videoId = match.groupValues[1]
                     if (url.endsWith("/maxresdefault.jpg")) return@Interceptor chain.proceed()
 
+                    var originalFailedResult: coil3.request.ImageResult? = null
                     for (quality in YTIMG_QUALITIES) {
                         val candidate = "https://i.ytimg.com/vi/$videoId/$quality.jpg"
                         val result = chain.withRequest(
@@ -611,9 +613,10 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
                             }
                             return@Interceptor result
                         }
+                        if (candidate == url) originalFailedResult = result
                     }
 
-                    chain.proceed()
+                    originalFailedResult ?: chain.proceed()
                 }
             )
             // Google's image CDN can take >10s to derive an uncached artwork variant, which
@@ -623,7 +626,7 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
                 // four-parameter overload over the deprecated single-parameter one
                 KtorNetworkFetcherFactory(
                     httpClient = {
-                        HttpClient(OkHttp) {
+                        sharedHttpClient.config {
                             install(HttpTimeout) {
                                 connectTimeoutMillis = 10_000
                                 socketTimeoutMillis = 30_000

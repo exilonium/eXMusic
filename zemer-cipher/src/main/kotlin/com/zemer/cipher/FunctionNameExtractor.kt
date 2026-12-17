@@ -103,7 +103,14 @@ object FunctionNameExtractor {
         val contentToHash = playerJs.take(10000)
         val md = MessageDigest.getInstance("MD5")
         val digest = md.digest(contentToHash.toByteArray())
-        val computedHash = digest.take(4).joinToString("") { "%02x".format(it) }
+        val computedHash = buildString(8) {
+            val hexChars = "0123456789abcdef"
+            for (i in 0 until minOf(4, digest.size)) {
+                val b = digest[i].toInt() and 0xFF
+                append(hexChars[b ushr 4])
+                append(hexChars[b and 0x0F])
+            }
+        }
         Timber.tag(TAG).d("Player hash computed from content: $computedHash")
         return computedHash
     }
