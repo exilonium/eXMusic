@@ -225,7 +225,7 @@ fun QuickPicks(
                     settled = true
                 }
 
-                val latestEventSong = Database.events().first().firstOrNull()?.song ?: defaultSeed
+                val latestEventSong = Database.history(size = 1).first().firstOrNull() ?: defaultSeed
                 val seedSong = if (isRefresh) {
                     (picks.orEmpty() + trendingSongs.orEmpty())
                         .filterNot { it.id == seed?.id }
@@ -237,9 +237,9 @@ fun QuickPicks(
                 seed = seedSong
 
                 val seedItem = seedSong.asMediaItem
-                val known = runCatching { Database.relatedSongsCount(seedItem.mediaId) }.getOrDefault(0)
+                val known = runCatching { Database.hasRelatedSongs(seedItem.mediaId) }.getOrDefault(false)
                 val shouldFetch = isRefresh || !hasLoadedSession
-                val needsRelated = shouldFetch || known == 0 || seedChanged ||
+                val needsRelated = shouldFetch || !known || seedChanged ||
                     relatedPage?.isEmpty != false
                 val needsPersonalized = shouldFetch || personalizedPage?.sections.isNullOrEmpty()
                 val needsFeed = shouldFetch || feedPage?.sections.isNullOrEmpty()
@@ -292,12 +292,14 @@ fun QuickPicks(
 
     // Feed Quick Picks and Speed Dial from the local library (plays, rotation, forgotten favourites)
     LaunchedEffect(Unit) {
-        Database.forgottenFavorites(limit = QUICK_PICKS_SIZE).collect { forgottenSongs = it }
+        Database.forgottenFavorites(limit = QUICK_PICKS_SIZE).distinctUntilChanged().collect {
+            forgottenSongs = it
+        }
     }
 
     LaunchedEffect(Unit) {
         combine(
-            Database.quickPicks(),
+            Database.quickPicks().distinctUntilChanged(),
             snapshotFlow { forgottenSongs.orEmpty() }
         ) { related, forgotten -> (related + forgotten).distinctBy { it.id } }.collect { songs ->
             picks = songs
@@ -307,13 +309,15 @@ fun QuickPicks(
     }
 
     LaunchedEffect(Unit) {
-        Database.trending(limit = SPEED_DIAL_SIZE).collect { songs ->
+        Database.trending(limit = SPEED_DIAL_SIZE).distinctUntilChanged().collect { songs ->
             trendingSongs = songs.filterNot { AppearancePreferences.hideExplicit && it.explicit }
         }
     }
 
     LaunchedEffect(Unit) {
-        Database.history(size = QUICK_PICKS_SIZE).collect { keepListeningSongs = it }
+        Database.history(size = QUICK_PICKS_SIZE).distinctUntilChanged().collect {
+            keepListeningSongs = it
+        }
     }
 
     val listState = rememberLazyListState()

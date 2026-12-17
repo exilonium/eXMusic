@@ -3,10 +3,17 @@ package app.exmusic.exilonium.models
 import androidx.compose.runtime.Immutable
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 @Immutable
-@Entity
+@Entity(
+    indices = [
+        Index("likedAt"),
+        Index("totalPlayTimeMs"),
+        Index("blacklisted")
+    ]
+)
 data class Song(
     @PrimaryKey val id: String,
     val title: String,

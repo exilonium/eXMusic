@@ -157,5 +157,5 @@ fun Context.musicFilesAsFlow(): StateFlow<List<Song>> = flow {
         delay(5.seconds)
     }
 }.distinctUntilChanged()
-    .onEach { songs -> transaction { songs.forEach(Database::insert) } }
+    .onEach { songs -> transaction { Database.insertSongs(songs) } }
     .stateIn(mediaScope, SharingStarted.Eagerly, listOf())

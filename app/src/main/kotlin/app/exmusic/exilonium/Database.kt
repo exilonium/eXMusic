@@ -607,7 +607,7 @@ interface DatabaseAccessor {
     fun toggleBlacklist(songId: String)
 
     suspend fun filterBlacklistedSongs(songs: List<MediaItem>): List<MediaItem> {
-        val blacklistedIds = blacklistedIds()
+        val blacklistedIds = blacklistedIds().toHashSet()
         return songs.filter { it.mediaId !in blacklistedIds }
     }
 
@@ -668,7 +668,7 @@ interface DatabaseAccessor {
         """
         SELECT Song.* FROM Event
         JOIN Song ON Song.id = songId
-        WHERE (:now - Event.timestamp) <= :period AND
+        WHERE Event.timestamp >= (:now - :period) AND
         Song.id NOT LIKE '$LOCAL_KEY_PREFIX%'
         GROUP BY songId
         ORDER BY SUM(playTime) DESC
@@ -732,7 +732,7 @@ interface DatabaseAccessor {
                 UNION
                 SELECT songId FROM (
                     SELECT songId FROM Event
-                    WHERE (:now - timestamp) <= :period
+                    WHERE timestamp >= (:now - :period)
                     GROUP BY songId
                     ORDER BY SUM(playTime) DESC
                     LIMIT 5
@@ -787,8 +787,8 @@ interface DatabaseAccessor {
         limit: Int = 10
     ): Flow<List<Song>>
 
-    @Query("SELECT COUNT(1) FROM RelatedSongMap WHERE songId = :songId")
-    fun relatedSongsCount(songId: String): Int
+    @Query("SELECT EXISTS(SELECT 1 FROM RelatedSongMap WHERE songId = :songId)")
+    fun hasRelatedSongs(songId: String): Boolean
 
     @Query("DELETE FROM RelatedSongMap")
     fun clearRelatedSongs()
@@ -801,6 +801,9 @@ interface DatabaseAccessor {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insert(relatedSongMap: RelatedSongMap)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    fun insertRelatedSongMaps(relatedSongMaps: List<RelatedSongMap>)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     @Throws(SQLException::class)
@@ -823,6 +826,9 @@ interface DatabaseAccessor {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insert(song: Song): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    fun insertSongs(songs: List<Song>)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     fun insert(queuedMediaItems: List<QueuedMediaItem>)
@@ -939,7 +945,7 @@ interface DatabaseAccessor {
         RelatedSongMap::class
     ],
     views = [SortedSongPlaylistMap::class],
-    version = 31,
+    version = 32,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -967,7 +973,8 @@ interface DatabaseAccessor {
         AutoMigration(from = 27, to = 28),
         AutoMigration(from = 28, to = 29),
         AutoMigration(from = 29, to = 30),
-        AutoMigration(from = 30, to = 31)
+        AutoMigration(from = 30, to = 31),
+        AutoMigration(from = 31, to = 32)
     ]
 )
 @TypeConverters(Converters::class)

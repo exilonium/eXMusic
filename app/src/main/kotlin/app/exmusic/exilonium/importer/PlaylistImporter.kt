@@ -66,16 +66,16 @@ object PlaylistImporter {
                     val playlistId = Database.insert(Playlist(name = name))
                     if (playlistId == -1L) return@Runnable
 
-                    items.forEachIndexed { position, item ->
-                        Database.insert(item)
-                        Database.insert(
+                    items.forEach(Database::insert)
+                    Database.insertSongPlaylistMaps(
+                        items.mapIndexed { position, item ->
                             SongPlaylistMap(
                                 songId = item.mediaId,
                                 playlistId = playlistId,
                                 position = position
                             )
-                        )
-                    }
+                        }
+                    )
                 }
             )
         }

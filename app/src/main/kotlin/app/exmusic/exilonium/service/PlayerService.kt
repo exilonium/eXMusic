@@ -559,25 +559,24 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
         val mediaItem = eventTime.timeline[eventTime.windowIndex].mediaItem
 
-        if (!DataPreferences.pausePlaytime) {
-            query {
-                runCatching {
-                    Database.incrementTotalPlayTimeMs(mediaItem.mediaId, totalPlayTimeMs)
-                }.let { }
-            }
-        }
-
-        if (!DataPreferences.pauseHistory) {
-            query {
-                runCatching {
-                    Database.insert(
-                        Event(
-                            songId = mediaItem.mediaId,
-                            timestamp = System.currentTimeMillis(),
-                            playTime = totalPlayTimeMs
+        if (!DataPreferences.pausePlaytime || !DataPreferences.pauseHistory) {
+            transaction {
+                if (!DataPreferences.pausePlaytime) {
+                    runCatching {
+                        Database.incrementTotalPlayTimeMs(mediaItem.mediaId, totalPlayTimeMs)
+                    }.let { }
+                }
+                if (!DataPreferences.pauseHistory) {
+                    runCatching {
+                        Database.insert(
+                            Event(
+                                songId = mediaItem.mediaId,
+                                timestamp = System.currentTimeMillis(),
+                                playTime = totalPlayTimeMs
+                            )
                         )
-                    )
-                }.let { }
+                    }.let { }
+                }
             }
         }
 
@@ -595,8 +594,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
         coroutineScope.launch {
             try {
-                val known = runCatching { Database.relatedSongsCount(mediaId) }.getOrDefault(0)
-                if (known > 0) return@launch
+                val known = runCatching { Database.hasRelatedSongs(mediaId) }.getOrDefault(false)
+                if (known) return@launch
 
                 storeRelatedPage(mediaItem)
             } finally {
@@ -822,7 +821,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             runCatching {
                 fun Float?.toMb() = ((this ?: 0f) * 100).toInt()
 
-                Database.loudnessDb(songId).cancellable().collectLatest { loudness ->
+                Database.loudnessDb(songId).distinctUntilChanged().cancellable().collectLatest { loudness ->
                     val loudnessMb = loudness.toMb().let {
                         if (it !in -2000..2000) {
                             withContext(Dispatchers.Main) {
@@ -840,7 +839,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                         }
                     }
 
-                    Database.loudnessBoost(songId).cancellable().collectLatest { boost ->
+                    Database.loudnessBoost(songId).distinctUntilChanged().cancellable().collectLatest { boost ->
                         withContext(Dispatchers.Main) {
                             loudnessEnhancer?.setTargetGain(
                                 PlayerPreferences.volumeNormalizationBaseGain.toMb() + boost.toMb() - loudnessMb
