@@ -926,21 +926,23 @@ fun Lyrics(
                         } else {
                             var backingVisible by remember(backingSentence) { mutableStateOf(false) }
                             if (backingSentence.isWordSynced && isWordSyncedEnabled) {
-                                LaunchedEffect(isCurrentLine, isPlaying, backingSentence) {
+                                LaunchedEffect(isCurrentLine, isPlaying, backingSentence, lifecycleOwner) {
                                     val openAt = backingSentence.startMs - BACKING_LEAD_MS
                                     val closeAt = backingSentence.endMs
-                                    val initialNow = synchronizedLyrics.positionProvider()
-                                    if (!isCurrentLine && initialNow !in openAt until closeAt) {
-                                        backingVisible = false
-                                        return@LaunchedEffect
-                                    }
                                     val speed = (binder?.player?.playbackParameters?.speed ?: 1f).coerceAtLeast(0.1f)
-                                    while (true) {
-                                        val now = synchronizedLyrics.positionProvider()
-                                        backingVisible = now in openAt until closeAt
-                                        if (!isPlaying || now >= closeAt || (!isCurrentLine && now < openAt)) break
-                                        val target = if (now < openAt) openAt else closeAt
-                                        delay(((target - now) / speed).toLong().coerceIn(16L, 250L))
+                                    lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                                        val initialNow = synchronizedLyrics.positionProvider()
+                                        if (!isCurrentLine && initialNow !in openAt until closeAt) {
+                                            backingVisible = false
+                                            return@repeatOnLifecycle
+                                        }
+                                        while (true) {
+                                            val now = synchronizedLyrics.positionProvider()
+                                            backingVisible = now in openAt until closeAt
+                                            if (!isPlaying || now >= closeAt || (!isCurrentLine && now < openAt)) break
+                                            val target = if (now < openAt) openAt else closeAt
+                                            delay(((target - now) / speed).toLong().coerceIn(16L, 250L))
+                                        }
                                     }
                                 }
                             } else {

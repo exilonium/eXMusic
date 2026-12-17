@@ -22,6 +22,9 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import app.exmusic.exilonium.utils.LyricSentence
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -50,17 +53,20 @@ internal fun FullscreenGapIndicator(
         mutableFloatStateOf(if (isSung && !isActive) 1f else 0f)
     }
 
-    LaunchedEffect(sentence, isActive, isSung, isPlaying) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(sentence, isActive, isSung, isPlaying, lifecycleOwner) {
         if (!isActive) {
             progress = if (isSung) 1f else 0f
             return@LaunchedEffect
         }
         val speed = playbackSpeed.coerceAtLeast(0.1f)
-        while (true) {
-            progress = ((currentPositionProvider() - sentence.startMs).toFloat() / duration)
-                .coerceIn(0f, 1f)
-            if (!isPlaying) break
-            delay((33L / speed).toLong().coerceAtLeast(16L))
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                progress = ((currentPositionProvider() - sentence.startMs).toFloat() / duration)
+                    .coerceIn(0f, 1f)
+                if (!isPlaying) break
+                delay((33L / speed).toLong().coerceAtLeast(16L))
+            }
         }
     }
 

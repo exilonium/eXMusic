@@ -15,6 +15,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEachIndexed
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -38,14 +41,17 @@ fun MusicBars(
 ) {
     val animatables = remember { List(steps.size) { Animatable(0f) } }
 
-    LaunchedEffect(Unit) {
-        animatables.fastForEachIndexed { i, animatable ->
-            launch {
-                var step = 0
-                val steps = steps[i]
-                while (isActive) {
-                    animatable.animateTo(steps[step])
-                    step = (step + 1) % steps.size
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            animatables.fastForEachIndexed { i, animatable ->
+                launch {
+                    var step = 0
+                    val steps = steps[i]
+                    while (isActive) {
+                        animatable.animateTo(steps[step])
+                        step = (step + 1) % steps.size
+                    }
                 }
             }
         }
