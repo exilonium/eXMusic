@@ -511,7 +511,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
         // Saving rewrites the whole queue table; on resume nothing changed since the pause-time
         // save, so only persist when playback stops advancing
-        if (!playWhenReady) maybeSavePlayerQueue()
+        if (!playWhenReady) maybeSavePlayerQueue() else maybeRecoverPlaybackError()
     }
 
     override fun onDestroy() {
@@ -668,6 +668,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
     override fun onPlayerError(error: PlaybackException) {
         super.onPlayerError(error)
+        if (!player.playWhenReady) return
 
         if (
             error.findCause<InvalidResponseCodeException>()?.responseCode == 416
