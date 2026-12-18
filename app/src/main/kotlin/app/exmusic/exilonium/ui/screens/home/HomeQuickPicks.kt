@@ -110,6 +110,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.random.Random
 
 private const val QUICK_PICKS_SIZE = 24
 private const val SPEED_DIAL_SIZE = 20
@@ -291,10 +292,14 @@ fun QuickPicks(
     }
 
     // Feed Quick Picks and Speed Dial from the local library (plays, rotation, forgotten favourites)
-    LaunchedEffect(Unit) {
-        Database.forgottenFavorites(limit = QUICK_PICKS_SIZE).distinctUntilChanged().collect {
-            forgottenSongs = it
-        }
+    LaunchedEffect(refreshing) {
+        if (refreshing) return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        Database.forgottenFavorites(now = now, limit = QUICK_PICKS_SIZE * 2)
+            .distinctUntilChanged()
+            .collect { candidates ->
+                forgottenSongs = candidates.shuffled(Random(now)).take(QUICK_PICKS_SIZE)
+            }
     }
 
     LaunchedEffect(Unit) {

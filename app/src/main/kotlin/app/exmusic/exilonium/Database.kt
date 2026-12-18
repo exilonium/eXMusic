@@ -669,7 +669,7 @@ interface DatabaseAccessor {
         """
         SELECT Song.* FROM Event
         JOIN Song ON Song.id = songId
-        WHERE Song.id NOT LIKE '$LOCAL_KEY_PREFIX%'
+        WHERE Song.id NOT LIKE '$LOCAL_KEY_PREFIX%' AND Song.blacklisted = 0
         GROUP BY songId
         ORDER BY SUM(playTime)
         DESC LIMIT :limit
@@ -684,7 +684,8 @@ interface DatabaseAccessor {
         SELECT Song.* FROM Event
         JOIN Song ON Song.id = songId
         WHERE Event.timestamp >= (:now - :period) AND
-        Song.id NOT LIKE '$LOCAL_KEY_PREFIX%'
+        Song.id NOT LIKE '$LOCAL_KEY_PREFIX%' AND
+        Song.blacklisted = 0
         GROUP BY songId
         ORDER BY SUM(playTime) DESC
         LIMIT :limit
@@ -775,7 +776,7 @@ interface DatabaseAccessor {
         limit: Int = 100
     ): Flow<List<Song>>
 
-    /** Songs that used to be played a lot and have gone quiet over [period]. */
+    /** Favorites from before [period] that haven't been played meaningfully during [period]. */
     @Transaction
     @Query(
         """
@@ -787,8 +788,8 @@ interface DatabaseAccessor {
             GROUP BY songId
         ) forgotten
         JOIN Song ON Song.id = forgotten.songId
-        WHERE forgotten.oldPlayTime > 0 AND
-            forgotten.recentPlayTime * 5 < forgotten.oldPlayTime AND
+        WHERE forgotten.oldPlayTime > 60000 AND
+            forgotten.recentPlayTime < 30000 AND
             Song.id NOT LIKE '$LOCAL_KEY_PREFIX%' AND
             Song.blacklisted = 0
         ORDER BY forgotten.oldPlayTime DESC
@@ -798,7 +799,7 @@ interface DatabaseAccessor {
     @RewriteQueriesToDropUnusedColumns
     fun forgottenFavorites(
         now: Long = System.currentTimeMillis(),
-        period: Long = 30 * 24 * 60 * 60 * 1000L,
+        period: Long = 7 * 24 * 60 * 60 * 1000L,
         limit: Int = 10
     ): Flow<List<Song>>
 
