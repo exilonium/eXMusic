@@ -158,13 +158,16 @@ fun Player(
 
     PersistMapCleanup(prefix = "queue/suggestions")
 
-    var mediaItem by remember(binder) {
+    val activePlayer = binder?.player
+    var mediaItem by remember(binder, activePlayer) {
         mutableStateOf(
-            value = binder?.player?.currentMediaItem,
+            value = activePlayer?.currentMediaItem,
             policy = neverEqualPolicy()
         )
     }
-    var shouldBePlaying by remember(binder) { mutableStateOf(binder?.player?.shouldBePlaying == true) }
+    var shouldBePlaying by remember(binder, activePlayer) {
+        mutableStateOf(activePlayer?.shouldBePlaying == true)
+    }
 
     val activeMediaItem = mediaItem ?: Dependencies.initialQueueItem.takeIf { binder == null }
 

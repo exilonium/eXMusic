@@ -145,13 +145,14 @@ fun Queue(
 
     var suggestions by persist<Result<List<MediaItem>?>?>(tag = "queue/suggestions")
 
-    var mediaItemIndex by remember {
-        mutableIntStateOf(if (binder.player.mediaItemCount == 0) -1 else binder.player.currentMediaItemIndex)
+    val currentPlayer = binder.player
+    var mediaItemIndex by remember(currentPlayer) {
+        mutableIntStateOf(if (currentPlayer.mediaItemCount == 0) -1 else currentPlayer.currentMediaItemIndex)
     }
 
-    var windows by remember { mutableStateOf(binder.player.currentTimeline.windows) }
-    var shouldBePlaying by remember { mutableStateOf(binder.player.shouldBePlaying) }
-    var previousMediaId by remember { mutableStateOf(windows[mediaItemIndex].mediaItem.mediaId) }
+    var windows by remember(currentPlayer) { mutableStateOf(currentPlayer.currentTimeline.windows) }
+    var shouldBePlaying by remember(currentPlayer) { mutableStateOf(currentPlayer.shouldBePlaying) }
+    var previousMediaId by remember(currentPlayer) { mutableStateOf(windows[mediaItemIndex].mediaItem.mediaId) }
 
     val lazyListState = rememberLazyListState(
         // Start on the playing song. Scrolling there from an effect instead cost a second layout

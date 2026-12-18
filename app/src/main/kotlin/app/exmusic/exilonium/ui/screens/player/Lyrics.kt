@@ -204,7 +204,7 @@ fun Lyrics(
 
     val pip = isInPip()
 
-    var isPlaying by remember { mutableStateOf(binder?.player?.isPlaying == true) }
+    var isPlaying by remember(binder?.player) { mutableStateOf(binder?.player?.isPlaying == true) }
     binder?.player.DisposableListener {
         object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
