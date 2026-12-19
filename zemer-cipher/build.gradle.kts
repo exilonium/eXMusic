@@ -24,7 +24,7 @@ tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
 dependencies {
     implementation(libs.kotlin.coroutines)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.1")
     implementation("com.squareup.okio:okio:3.18.2")
     implementation("androidx.collection:collection-ktx:1.7.0")
