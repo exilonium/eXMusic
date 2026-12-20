@@ -1,0 +1,6 @@
+* NOTE: If you get an error while updating (or a "broken package" error), please back up your data in Settings, uninstall the app, and install this version fresh
+* True crossfade that smoothly blends songs together instead of fading to silence first
+* Forgotten Favorites now refreshes as you listen, and Speed Dial hides blacklisted songs
+* Fixed blinking when lines switch in fullscreen word-synced lyrics
+* Paused songs no longer auto-skip or reload on playback errors
+* More reliable playback for songs that fail to load, plus clearer library and cache labels
