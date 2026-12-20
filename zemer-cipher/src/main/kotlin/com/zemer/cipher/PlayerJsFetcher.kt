@@ -212,8 +212,8 @@ object PlayerJsFetcher {
                 Timber.tag(TAG).e("iframe_api HTTP ${response.code}")
                 return null
             }
-            response.body?.string()
-        } ?: return null
+            response.body.string()
+        }
         val match = PLAYER_HASH_REGEX.find(body)
         return match?.groupValues?.get(1)
     }
@@ -230,7 +230,7 @@ object PlayerJsFetcher {
                 Timber.tag(TAG).e("player JS download HTTP ${response.code}")
                 return null
             }
-            response.body?.string()
+            response.body.string()
         }
     }
 }
