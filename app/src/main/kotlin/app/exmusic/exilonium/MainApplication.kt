@@ -102,6 +102,7 @@ import app.exmusic.exilonium.ui.screens.playlistRoute
 import app.exmusic.exilonium.ui.screens.searchResultRoute
 import app.exmusic.exilonium.ui.screens.settings.VersionCheckWorker
 import app.exmusic.exilonium.ui.screens.settingsRoute
+import app.exmusic.exilonium.utils.AutoBackupWorker
 import app.exmusic.exilonium.utils.DisposableListener
 import app.exmusic.exilonium.utils.KeyedCrossfade
 import app.exmusic.exilonium.utils.LocalMonetCompat
@@ -580,6 +581,7 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
             val period = DataPreferences.versionCheckPeriod
             VersionCheckWorker.upsert(this@MainApplication, period.period)
             if (period.period != null) VersionCheckWorker.checkNow(this@MainApplication)
+            AutoBackupWorker.upsertPeriodic(this@MainApplication, DataPreferences.autoBackupPeriod.period)
         }
         Dependencies.prewarmCache()
 

@@ -31,6 +31,10 @@ object DataPreferences : GlobalPreferencesHolder() {
 
     /** Kept between runs so YouTube sees the same listener each launch. See [VisitorData]. */
     var visitorData by string("")
+    var autoBackupPeriod by enum(AutoBackupPeriod.Off)
+    var autoBackupFolderUri by string("")
+    var autoBackupMaxCount by int(10)
+    var lastAutoBackupTime by long(0L)
 
     enum class TopListPeriod(
         val displayName: @Composable () -> String,
@@ -50,6 +54,16 @@ object DataPreferences : GlobalPreferencesHolder() {
     ) {
         Off(displayName = { stringResource(R.string.off_text) }, period = null),
         Hourly(displayName = { stringResource(R.string.hourly) }, period = 1.hours),
+        Daily(displayName = { stringResource(R.string.daily) }, period = 1.days),
+        Weekly(displayName = { stringResource(R.string.weekly) }, period = 7.days)
+    }
+
+    @Suppress("unused")
+    enum class AutoBackupPeriod(
+        val displayName: @Composable () -> String,
+        val period: Duration?
+    ) {
+        Off(displayName = { stringResource(R.string.off_text) }, period = null),
         Daily(displayName = { stringResource(R.string.daily) }, period = 1.days),
         Weekly(displayName = { stringResource(R.string.weekly) }, period = 7.days)
     }
