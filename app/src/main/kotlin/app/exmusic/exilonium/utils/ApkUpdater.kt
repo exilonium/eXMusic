@@ -49,29 +49,30 @@ suspend fun downloadApk(context: Context, downloadUrl: String) = withContext(Dis
             .readTimeout(5, TimeUnit.MINUTES)
             .build()
 
-        val response = client.newCall(Request.Builder().url(downloadUrl).build()).execute()
-        if (!response.isSuccessful) error("Failed to download update: ${response.code}")
-        val body = response.body
-        val totalBytes = body.contentLength().takeIf { it > 0 }
+        client.newCall(Request.Builder().url(downloadUrl).build()).execute().use { response ->
+            if (!response.isSuccessful) error("Failed to download update: ${response.code}")
+            val body = response.body
+            val totalBytes = body.contentLength().takeIf { it > 0 }
 
-        apk.outputStream().use { out ->
-            body.byteStream().use { input ->
-                val buf = ByteArray(8192)
-                var downloaded = 0L
-                var lastPct = -1
-                var n: Int
-                while (input.read(buf).also { n = it } != -1) {
-                    if (downloadCancelled) {
-                        cleanupApk(context)
-                        return@withContext
-                    }
-                    out.write(buf, 0, n)
-                    downloaded += n
-                    if (totalBytes != null) {
-                        val pct = (downloaded * 100 / totalBytes).toInt()
-                        if (pct != lastPct) {
-                            lastPct = pct
-                            setUpdateState(UpdateState.Downloading(pct / 100f))
+            apk.outputStream().use { out ->
+                body.byteStream().use { input ->
+                    val buf = ByteArray(8192)
+                    var downloaded = 0L
+                    var lastPct = -1
+                    var n: Int
+                    while (input.read(buf).also { n = it } != -1) {
+                        if (downloadCancelled) {
+                            cleanupApk(context)
+                            return@withContext
+                        }
+                        out.write(buf, 0, n)
+                        downloaded += n
+                        if (totalBytes != null) {
+                            val pct = (downloaded * 100 / totalBytes).toInt()
+                            if (pct != lastPct) {
+                                lastPct = pct
+                                setUpdateState(UpdateState.Downloading(pct / 100f))
+                            }
                         }
                     }
                 }
