@@ -1,16 +1,18 @@
+<b>eXMusic</b> is a free, open-source YouTube Music client for Android with no ads and no account required. It uses Material 3 Expressive design, word-by-word synced lyrics, offline caching, and dual-player crossfade.
+
 <b>Features:</b>
 
-* Play (almost) any song or video from YouTube Music
-* Play music from your device
-* Play songs in the background
-* Cache song for offline playback
-* Search for songs, albums, artists videos and playlists
-* Discover new songs by mood/genre
-* Import playlists from YouTube
-* Fetch, display and edit songs lyrics or synchronized lyrics
-* Manage your playlists locally or synchronize with the cloud
-* Highly customizable (dynamic theme, Material You, ...)
-* Normalize audio for the perfect listening experience
-* Listen from your car using Android Auto
-* Open YouTube/YouTube Music links (`watch`, `playlist`, `channel`, etc.) with eXMusic
-* Ridiculously lightweight APK
+* Stream songs, albums, artists, videos, and playlists from YouTube Music without ads
+* Word-by-word, line-synced, and plain lyrics from 12 sources (LRCRed, Bini Lyrics, BetterLyrics, Paxsenix, BetterLyrics Portato, LyricsPlus, YouLyPlus, SimpMusic, Unison, LRCLIB, KuGou, YouTube Music)
+* Fullscreen karaoke lyrics with duet alignment, background vocals, timing offset, and manual provider picker
+* Offline playback cache with background pre-caching, size limits, and swipe-to-remove
+* True dual-player crossfade, volume normalization, skip silence, playback speed, and pitch controls
+* SponsorBlock skips non-music segments automatically
+* Personalized Quick Picks, Speed Dial, moods, genres, charts, and instant search suggestions
+* Play local audio files from your device
+* Import playlists from YouTube URLs or CSV files, such as Spotify exports
+* Local playlists, Piped cloud sync, and scheduled automatic database backups
+* Aurora album-art gradient player, wavy seekbar, dynamic Material You theming, and swipe actions with undo
+* Background playback, sleep timer, Picture-in-Picture (PiP), Android Auto, and Android TV support
+* Opens YouTube and YouTube Music links (watch, playlist, channel, youtu.be) directly
+* Built-in GitHub release update checks
