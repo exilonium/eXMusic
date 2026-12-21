@@ -150,6 +150,11 @@ fun BuiltInPlaylistSongs(
 
     val (currentMediaId, playing) = playingSong(binder)
 
+    val removeFromCache: (Song) -> Unit = { song ->
+        binder?.cache?.removeResource(song.id)
+        songs = songs.filterNot { it.id == song.id }.toImmutableList()
+    }
+
     val removeFromHistory: (Song) -> Unit = { song ->
         query {
             val events = Database.eventsFor(song.id)
@@ -270,7 +275,7 @@ fun BuiltInPlaylistSongs(
                                                 song = song,
                                                 onDismiss = menuState::hide,
                                                 onRemoveFromCache = if (!song.isLocal) {
-                                                    { binder?.cache?.removeResource(song.id) }
+                                                    { removeFromCache(song) }
                                                 } else null
                                             )
 
