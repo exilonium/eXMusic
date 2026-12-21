@@ -306,9 +306,17 @@ fun BuiltInPlaylistSongs(
                         index = if (builtInPlaylist == BuiltInPlaylist.Top) index else null,
                         thumbnailSize = Dimensions.thumbnails.song,
                         isPlaying = playing && currentMediaId == song.id,
-                        onSwipeLeftSecondary = if (builtInPlaylist == BuiltInPlaylist.History) {
-                            { removeFromHistory(song) }
-                        } else null
+                        onSwipeLeftSecondary = when (builtInPlaylist) {
+                            BuiltInPlaylist.History -> {
+                                { removeFromHistory(song) }
+                            }
+
+                            BuiltInPlaylist.Offline -> if (!song.isLocal) {
+                                { removeFromCache(song) }
+                            } else null
+
+                            else -> null
+                        }
                     )
                 }
             }
