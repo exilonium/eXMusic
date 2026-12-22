@@ -1106,6 +1106,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         try {
             onAudioSessionIdChanged(nextPlayer.audioSessionId)
             onMediaItemTransition(player.currentMediaItem, Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
+            updateMediaSessionMetadata()
             updatePlaybackState()
             if (isNotificationStarted) updateNotification()
         } finally {
@@ -1373,6 +1374,26 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             else -> PlaybackState.STATE_NONE
         }
 
+    private fun updateMediaSessionMetadata() {
+        metadataBuilder
+            .putText(
+                MediaMetadata.METADATA_KEY_TITLE,
+                player.mediaMetadata.title?.toString().orEmpty()
+            )
+            .putText(
+                MediaMetadata.METADATA_KEY_ARTIST,
+                player.mediaMetadata.artist?.toString().orEmpty()
+            )
+            .putText(
+                MediaMetadata.METADATA_KEY_ALBUM,
+                player.mediaMetadata.albumTitle?.toString().orEmpty()
+            )
+        if (player.duration != C.TIME_UNSET) {
+            metadataBuilder.putLong(MediaMetadata.METADATA_KEY_DURATION, player.duration)
+        }
+        mediaSession.setMetadata(metadataBuilder.build())
+    }
+
     // legacy behavior may cause inconsistencies, but not available on sdk 24 or lower
     @Suppress("DEPRECATION")
     override fun onEvents(player: Player, events: Player.Events) {
@@ -1384,23 +1405,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 Player.EVENT_TIMELINE_CHANGED
             ) && player.duration != C.TIME_UNSET
         ) {
-            mediaSession.setMetadata(
-                metadataBuilder
-                    .putText(
-                        MediaMetadata.METADATA_KEY_TITLE,
-                        player.mediaMetadata.title?.toString().orEmpty()
-                    )
-                    .putText(
-                        MediaMetadata.METADATA_KEY_ARTIST,
-                        player.mediaMetadata.artist?.toString().orEmpty()
-                    )
-                    .putText(
-                        MediaMetadata.METADATA_KEY_ALBUM,
-                        player.mediaMetadata.albumTitle?.toString().orEmpty()
-                    )
-                    .putLong(MediaMetadata.METADATA_KEY_DURATION, player.duration)
-                    .build()
-            )
+            updateMediaSessionMetadata()
         }
 
         if (
