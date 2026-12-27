@@ -119,6 +119,7 @@ import app.exmusic.exilonium.utils.shouldBePlaying
 import app.exmusic.exilonium.utils.toast
 import app.exmusic.providers.innertube.Innertube
 import app.exmusic.providers.innertube.VisitorData
+import app.exmusic.providers.innertube.models.NavigationEndpoint
 import app.exmusic.providers.innertube.models.bodies.BrowseBody
 import app.exmusic.providers.innertube.requests.playlistPage
 import app.exmusic.providers.innertube.requests.song
@@ -161,6 +162,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 private const val TAG = "MainActivity"
+private val FIRST_URL_REGEX by lazy { Regex("""https?://\S+""") }
 private val coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 // Viewmodel in order to avoid recreating the entire Player state (WORKAROUND)
@@ -400,54 +402,63 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
     }
 
     @Suppress("CyclomaticComplexMethod")
-    private fun handleIntent(intent: Intent) = lifecycleScope.launch(Dispatchers.IO) {
+    private fun handleIntent(intent: Intent) {
+        val action = intent.action ?: return
         val extras = intent.extras?.activityIntentBundle
+        val data = intent.data
+        val text = extras?.text
 
-        when (intent.action) {
-            Intent.ACTION_SEARCH -> {
-                val query = extras?.query ?: return@launch
-                extras.query = null
+        if (action == Intent.ACTION_VIEW || action == Intent.ACTION_SEND) {
+            intent.data = null
+            extras?.text = null
+        }
 
-                searchResultRoute.ensureGlobal(query)
-            }
+        lifecycleScope.launch(Dispatchers.IO) {
+            when (action) {
+                Intent.ACTION_SEARCH -> {
+                    val query = extras?.query ?: return@launch
+                    extras.query = null
 
-            Intent.ACTION_APPLICATION_PREFERENCES -> settingsRoute.ensureGlobal()
-
-            Intent.ACTION_VIEW, Intent.ACTION_SEND -> {
-                val uri = intent.data
-                    ?: runCatching { extras?.text?.toUri() }.getOrNull()
-                    ?: return@launch
-
-                intent.data = null
-                extras?.text = null
-
-                handleUrl(uri, vm.awaitBinder())
-            }
-
-            MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH -> {
-                val query = when (extras?.mediaFocus) {
-                    null, "vnd.android.cursor.item/*" -> extras?.query ?: extras?.text
-
-                    MediaStore.Audio.Genres.ENTRY_CONTENT_TYPE -> extras.genre
-
-                    MediaStore.Audio.Artists.ENTRY_CONTENT_TYPE -> extras.artist
-
-                    MediaStore.Audio.Albums.ENTRY_CONTENT_TYPE -> extras.album
-
-                    "vnd.android.cursor.item/audio" -> listOfNotNull(
-                        extras.album,
-                        extras.artist,
-                        extras.genre,
-                        extras.title
-                    ).joinToString(separator = " ")
-
-                    @Suppress("deprecation")
-                    MediaStore.Audio.Playlists.ENTRY_CONTENT_TYPE -> extras.playlist
-
-                    else -> null
+                    searchResultRoute.ensureGlobal(query)
                 }
 
-                if (!query.isNullOrBlank()) vm.awaitBinder().playFromSearch(query)
+                Intent.ACTION_APPLICATION_PREFERENCES -> settingsRoute.ensureGlobal()
+
+                Intent.ACTION_VIEW, Intent.ACTION_SEND -> {
+                    val uri = data
+                        ?: text?.let {
+                            FIRST_URL_REGEX.find(it)?.value?.trimEnd('.', ',', ')', ']', '>', ';', '!', '?')?.toUri()
+                        }
+                        ?: return@launch
+
+                    handleUrl(uri, vm.awaitBinder())
+                }
+
+                MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH -> {
+                    val query = when (extras?.mediaFocus) {
+                        null, "vnd.android.cursor.item/*" -> extras?.query ?: text
+
+                        MediaStore.Audio.Genres.ENTRY_CONTENT_TYPE -> extras.genre
+
+                        MediaStore.Audio.Artists.ENTRY_CONTENT_TYPE -> extras.artist
+
+                        MediaStore.Audio.Albums.ENTRY_CONTENT_TYPE -> extras.album
+
+                        "vnd.android.cursor.item/audio" -> listOfNotNull(
+                            extras.album,
+                            extras.artist,
+                            extras.genre,
+                            extras.title
+                        ).joinToString(separator = " ")
+
+                        @Suppress("deprecation")
+                        MediaStore.Audio.Playlists.ENTRY_CONTENT_TYPE -> extras.playlist
+
+                        else -> null
+                    }
+
+                    if (!query.isNullOrBlank()) vm.awaitBinder().playFromSearch(query)
+                }
             }
         }
     }
@@ -532,9 +543,19 @@ fun handleUrl(
                     null
                 }
             }?.let { videoId ->
-                Innertube.song(videoId)?.getOrNull()?.let { song ->
-                    withContext(Dispatchers.Main) {
+                val song = Innertube.song(videoId)?.getOrNull()
+                withContext(Dispatchers.Main) {
+                    if (song == null) {
+                        context.toast(context.getString(R.string.error_url, uri))
+                    } else {
+                        binder?.stopRadio()
                         binder?.player?.forcePlay(song.asMediaItem)
+                        binder?.setupRadio(
+                            NavigationEndpoint.Endpoint.Watch(
+                                videoId = song.key,
+                                playlistId = uri.getQueryParameter("list")?.takeIf { it.isNotBlank() }
+                            )
+                        )
                     }
                 }
             }
