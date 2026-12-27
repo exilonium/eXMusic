@@ -99,6 +99,7 @@ import app.exmusic.core.ui.onOverlayShimmer
 import app.exmusic.core.ui.overlay
 import app.exmusic.core.ui.surface
 import app.exmusic.core.ui.utils.dp
+import app.exmusic.core.ui.utils.isAtLeastAndroid12
 import app.exmusic.exilonium.Database
 import app.exmusic.exilonium.LocalPlayerServiceBinder
 import app.exmusic.exilonium.R
@@ -562,7 +563,7 @@ fun Lyrics(
                     onHide = onHideControls
                 )
 
-                LaunchedEffect(lazyListState) {
+                LaunchedEffect(lazyListState, synchronizedLyrics) {
                     lazyListState.interactionSource.interactions.collect { interaction ->
                         if (interaction is DragInteraction.Start) {
                             browsingByDrag = true
@@ -630,6 +631,7 @@ fun Lyrics(
 
                 var lastSyncedIndex by remember(synchronizedLyrics) { mutableIntStateOf(-1) }
                 var lastSeekTrigger by remember(synchronizedLyrics) { mutableIntStateOf(0) }
+                var wasBrowsing by remember(synchronizedLyrics) { mutableStateOf(false) }
                 var scrollRun by remember(synchronizedLyrics) {
                     mutableStateOf(LyricScrollRun(0, 0f, LYRIC_SETTLE_MS))
                 }
@@ -652,7 +654,10 @@ fun Lyrics(
                     seekTrigger,
                     browsingByDrag
                 ) {
-                    if (browsingByDrag) return@LaunchedEffect
+                    if (browsingByDrag) {
+                        wasBrowsing = true
+                        return@LaunchedEffect
+                    }
                     val currentSynchronizedLyrics = synchronizedLyrics ?: return@LaunchedEffect
                     if (fullScreen) {
                         snapshotFlow { lazyListState.layoutInfo }.first { it.viewportSize.height > 0 }
@@ -668,11 +673,13 @@ fun Lyrics(
                             .coerceIn(0, currentSynchronizedLyrics.sentences.size)
                     }
                     val shouldAnimate = lastSyncedIndex != -1 && (
-                        lastSyncedIndex != currentSynchronizedLyrics.index ||
+                        wasBrowsing ||
+                            lastSyncedIndex != currentSynchronizedLyrics.index ||
                             lastSeekTrigger != seekTrigger
                         )
                     lastSyncedIndex = currentSynchronizedLyrics.index
                     lastSeekTrigger = seekTrigger
+                    wasBrowsing = false
 
                     val visible = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
 
@@ -734,6 +741,7 @@ fun Lyrics(
                     synchronizedLyrics?.sentences?.any { it.agent != null } == true
                 }
                 val browsing = fullScreen && browsingByDrag
+                val blurEnabled = fullScreen && isAtLeastAndroid12 && PlayerPreferences.lyricsBlur
 
                 if (synchronizedLyrics != null) LazyColumn(
                     state = lazyListState,
@@ -821,7 +829,7 @@ fun Lyrics(
                             ),
                             label = ""
                         )
-                        val blurRadius = if (fullScreen && PlayerPreferences.lyricsBlur) {
+                        val blurRadius = if (blurEnabled) {
                             animateDpAsState(
                                 targetValue = if (isCurrentLine || browsing) 0.dp
                                 else LINE_FALLOFF_BLUR[step.coerceAtMost(LINE_FALLOFF_BLUR.lastIndex)],
@@ -868,21 +876,6 @@ fun Lyrics(
                                     )
                                 } else it
                             }
-                            .let { if (fullScreen) it.clip(RoundedCornerShape(10.dp)) else it }
-                            .clickable(
-                                interactionSource = interactionSource,
-                                indication = ripple(),
-                                enabled = binder?.player != null
-                            ) {
-                                haptic.performTickHaptic()
-                                binder?.player?.seekTo(
-                                    (sentence.startMs - lyricsState.offset + (lyrics?.startTime ?: 0L))
-                                        .coerceAtLeast(0L)
-                                )
-                                synchronizedLyrics.update()
-                                browsingByDrag = false
-                                seekTrigger++
-                            }
                             .graphicsLayer {
                                 val currentScale = scaleState.value
                                 scaleX = currentScale
@@ -904,8 +897,23 @@ fun Lyrics(
                                 }
                             }
                             .let {
-                                if (fullScreen && blurRadius > 0.dp) it.blur(blurRadius, BlurredEdgeTreatment.Unbounded)
+                                if (blurRadius > 0.dp) it.blur(blurRadius, BlurredEdgeTreatment.Unbounded)
                                 else it
+                            }
+                            .let { if (fullScreen) it.clip(RoundedCornerShape(10.dp)) else it }
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = ripple(),
+                                enabled = binder?.player != null
+                            ) {
+                                haptic.performTickHaptic()
+                                binder?.player?.seekTo(
+                                    (sentence.startMs - lyricsState.offset + (lyrics?.startTime ?: 0L))
+                                        .coerceAtLeast(0L)
+                                )
+                                synchronizedLyrics.update()
+                                browsingByDrag = false
+                                seekTrigger++
                             }
                             .padding(vertical = if (fullScreen) 12.dp - lineRoom else 4.dp)
 
@@ -936,7 +944,7 @@ fun Lyrics(
                                 textStyle = lineStyle,
                                 modifier = lineModifier,
                                 isActive = isCurrentLine,
-                                glow = fullScreen && isCurrentLine,
+                                glow = blurEnabled && isCurrentLine,
                                 rise = fullScreen,
                                 roomDp = lineRoom,
                                 tailAlpha = if (fullScreen) tailAlpha else 0.35f,
@@ -1001,7 +1009,7 @@ fun Lyrics(
                                     positionProvider = wordSyncPositionProvider,
                                     textStyle = lineStyle,
                                     isActive = isCurrentLine,
-                                    glow = fullScreen && isCurrentLine,
+                                    glow = blurEnabled && isCurrentLine,
                                     rise = fullScreen,
                                     roomDp = lineRoom,
                                     tailAlpha = if (fullScreen) tailAlpha else 0.35f,
