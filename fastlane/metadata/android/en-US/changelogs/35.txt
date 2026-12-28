@@ -1,0 +1,6 @@
+* NOTE: If you get an error while updating (or a "broken package" error), please back up your data in Settings, uninstall the app, and install this version fresh
+* Scheduled automatic backups in Settings and swipe to remove songs from the offline cache
+* Much better lyrics sync for music videos, a new loading indicator, smoother interlude animations, and faster lyrics loading
+* Fixed local music covers showing the wrong folder image, deleted files lingering in Local, and Keep Listening including local tracks
+* Fixed search pagination stopping at the bottom, shared YouTube Music links, crossfade song title updates, and the bass boost slider
+* Fixed fullscreen lyrics blur on scroll, preserved manual lyric edits, and updated Media3 to 1.11.2
