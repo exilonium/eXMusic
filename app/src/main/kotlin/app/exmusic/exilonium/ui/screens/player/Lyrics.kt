@@ -47,6 +47,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -67,7 +69,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -95,7 +96,6 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import app.exmusic.core.ui.LocalAppearance
 import app.exmusic.core.ui.onOverlay
-import app.exmusic.core.ui.onOverlayShimmer
 import app.exmusic.core.ui.overlay
 import app.exmusic.core.ui.surface
 import app.exmusic.core.ui.utils.dp
@@ -114,7 +114,6 @@ import app.exmusic.exilonium.ui.components.themed.MenuActionCard
 import app.exmusic.exilonium.ui.components.themed.MenuGroupedItem
 import app.exmusic.exilonium.ui.components.themed.MenuGroupedList
 import app.exmusic.exilonium.ui.components.themed.TextFieldDialog
-import app.exmusic.exilonium.ui.components.themed.TextPlaceholder
 import app.exmusic.exilonium.ui.modifiers.verticalFadingEdge
 import app.exmusic.exilonium.utils.DisposableListener
 import app.exmusic.exilonium.utils.LyricsRepository
@@ -132,7 +131,6 @@ import app.exmusic.exilonium.utils.performTickHaptic
 import app.exmusic.exilonium.utils.performToggleHaptic
 import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.secondary
-import com.valentinilk.shimmer.shimmer
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.CancellationException
@@ -1116,16 +1114,12 @@ fun Lyrics(
             )
         }
 
-        if (text == null && !error) Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.shimmer()
-        ) {
-            repeat(4) {
-                TextPlaceholder(
-                    color = colorPalette.onOverlayShimmer,
-                    modifier = Modifier.alpha(1f - it * 0.2f)
-                )
-            }
+        if (text == null && !error) {
+            @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+            LoadingIndicator(
+                color = colorPalette.accent,
+                modifier = Modifier.size(48.dp)
+            )
         }
 
         AnimatedVisibility(

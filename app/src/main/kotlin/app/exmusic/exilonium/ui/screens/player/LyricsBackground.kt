@@ -5,13 +5,10 @@ import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -22,11 +19,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import app.exmusic.exilonium.utils.LyricSentence
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 internal val BACKING_FONT_SIZE = 23.sp
@@ -47,32 +40,23 @@ internal fun FullscreenGapIndicator(
     playbackSpeed: Float,
     color: Color
 ) {
-    val currentPositionProvider by rememberUpdatedState(positionProvider)
     val duration = (sentence.endMs - sentence.startMs).coerceAtLeast(1L)
-    var progress by remember(sentence) {
-        mutableFloatStateOf(if (isSung && !isActive) 1f else 0f)
-    }
-
-    val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(sentence, isActive, isSung, isPlaying, lifecycleOwner) {
-        if (!isActive) {
-            progress = if (isSung) 1f else 0f
-            return@LaunchedEffect
-        }
-        val speed = playbackSpeed.coerceAtLeast(0.1f)
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                progress = ((currentPositionProvider() - sentence.startMs).toFloat() / duration)
-                    .coerceIn(0f, 1f)
-                if (!isPlaying) break
-                delay((33L / speed).toLong().coerceAtLeast(16L))
-            }
-        }
-    }
-
+    val smoothPosition = rememberWordSyncPositionProvider(
+        key = sentence,
+        positionProvider = positionProvider,
+        isPlaying = isPlaying,
+        playbackSpeed = playbackSpeed,
+        active = isActive
+    )
     val activeWave = isPlaying && isActive
     CircularWavyProgressIndicator(
-        progress = { progress },
+        progress = {
+            if (!isActive) {
+                if (isSung) 1f else 0f
+            } else {
+                ((smoothPosition() - sentence.startMs).toFloat() / duration).coerceIn(0f, 1f)
+            }
+        },
         modifier = Modifier.size(32.dp),
         color = color,
         trackColor = color.copy(alpha = 0.2f),
