@@ -75,17 +75,31 @@ fun HomeLocalSongs(onSearchClick: () -> Unit) = with(OrderPreferences) {
         onResult = { hasPermission = it }
     )
 
+    var scannedIds by remember { mutableStateOf<Set<String>?>(null) }
+
     LaunchedEffect(hasPermission) {
-        if (hasPermission) context.musicFilesAsFlow().collect()
+        if (hasPermission) {
+            context.musicFilesAsFlow().collect { scanned ->
+                if (scanned != null) {
+                    val ids = scanned.mapTo(HashSet(scanned.size)) { it.id }
+                    if (ids != scannedIds) scannedIds = ids
+                }
+            }
+        }
     }
 
-    val songProvider = remember(localSongSortBy, localSongSortOrder) {
+    val songProvider = remember(localSongSortBy, localSongSortOrder, scannedIds) {
+        val presentIds = scannedIds
         {
             Database.songs(
                 sortBy = localSongSortBy,
                 sortOrder = localSongSortOrder,
                 isLocal = true
-            ).map { songs -> songs.filter { it.durationText != "0:00" } }
+            ).map { songs ->
+                songs.filter { song ->
+                    song.durationText != "0:00" && (presentIds == null || song.id in presentIds)
+                }
+            }
         }
     }
 
@@ -126,7 +140,7 @@ fun HomeLocalSongs(onSearchClick: () -> Unit) = with(OrderPreferences) {
 }
 
 private val mediaScope = CoroutineScope(Dispatchers.IO + CoroutineName("MediaStore worker"))
-fun Context.musicFilesAsFlow(): StateFlow<List<Song>> = flow {
+fun Context.musicFilesAsFlow(): StateFlow<List<Song>?> = flow {
     var version: String? = null
 
     while (currentCoroutineContext().isActive) {
@@ -158,4 +172,4 @@ fun Context.musicFilesAsFlow(): StateFlow<List<Song>> = flow {
     }
 }.distinctUntilChanged()
     .onEach { songs -> transaction { Database.insertSongs(songs) } }
-    .stateIn(mediaScope, SharingStarted.WhileSubscribed(5_000), listOf())
+    .stateIn(mediaScope, SharingStarted.WhileSubscribed(5_000), null)

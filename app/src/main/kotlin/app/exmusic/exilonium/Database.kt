@@ -253,7 +253,8 @@ interface DatabaseAccessor {
         """
         SELECT Song.* FROM Event
         JOIN Song ON Song.id = Event.songId
-        WHERE Event.ROWID in (
+        WHERE Song.id NOT LIKE '$LOCAL_KEY_PREFIX%'
+          AND Event.ROWID in (
 	        SELECT max(Event.ROWID)
 	        FROM Event
 	        GROUP BY songId

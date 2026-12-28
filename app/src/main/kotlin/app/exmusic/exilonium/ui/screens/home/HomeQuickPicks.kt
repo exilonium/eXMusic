@@ -1040,7 +1040,7 @@ private suspend fun buildPersonalizedFeed(
     shuffle: Boolean
 ): Innertube.FeedPage? = coroutineScope {
     val songSeeds = (Database.trending(limit = 10).first() + Database.history(size = 10).first())
-        .filter { it.id != excludeSongId && !it.id.startsWith("local:") }
+        .filter { it.id != excludeSongId }
         .distinctBy { it.id }
         .let { if (shuffle) it.shuffled() else it }
         .take(2)

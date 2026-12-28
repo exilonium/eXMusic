@@ -867,7 +867,7 @@ fun MediaItemMenu(
                         )
                     )
                 }
-                onHideFromDatabase?.let {
+                if (!isLocal) onHideFromDatabase?.let {
                     add(
                         MenuGroupedItem(
                             icon = R.drawable.trash,
