@@ -22,7 +22,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var volumeNormalizationBaseGain by volumeNormalizationBaseGainProperty
     val bassBoostProperty = boolean(false)
     var bassBoost by bassBoostProperty
-    val bassBoostLevelProperty = int(5)
+    val bassBoostLevelProperty = int(300)
     var bassBoostLevel by bassBoostLevelProperty
     val reverbProperty = enum(Reverb.None)
     var reverb by reverbProperty

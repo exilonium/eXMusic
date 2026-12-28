@@ -178,16 +178,19 @@ fun PlayerSettings() = with(PlayerPreferences) {
             )
 
             AnimatedVisibility(visible = bassBoost) {
-                var newValue by remember(bassBoostLevel) { mutableFloatStateOf(bassBoostLevel.toFloat()) }
+                var newValue by remember(bassBoostLevel) {
+                    mutableFloatStateOf(bassBoostLevel.toFloat().coerceIn(0f, 1000f))
+                }
 
                 SliderSettingsEntry(
                     title = stringResource(R.string.bass_boost_level),
                     text = stringResource(R.string.bass_boost_level_description),
                     state = newValue,
                     onSlide = { newValue = it },
-                    onSlideComplete = { bassBoostLevel = newValue.toInt() },
-                    toDisplay = { (it * 1000f).toInt().toString() },
-                    range = 0f..1f
+                    onSlideComplete = { bassBoostLevel = newValue.roundToInt() },
+                    toDisplay = { it.roundToInt().toString() },
+                    range = 0f..1000f,
+                    steps = 19
                 )
             }
 
