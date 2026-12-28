@@ -129,7 +129,11 @@ class AutoBackupWorker(
     companion object {
         private const val WORK_TAG = "auto_backup_periodic"
 
-        fun upsertPeriodic(context: Context, period: Duration?) = runCatching {
+        fun upsertPeriodic(
+            context: Context,
+            period: Duration?,
+            replace: Boolean = true
+        ) = runCatching {
             val workManager = WorkManager.getInstance(context)
             if (period == null || DataPreferences.autoBackupFolderUri.isEmpty()) {
                 workManager.cancelUniqueWork(WORK_TAG)
@@ -143,7 +147,7 @@ class AutoBackupWorker(
 
             workManager.enqueueUniquePeriodicWork(
                 WORK_TAG,
-                ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE,
+                if (replace) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP,
                 request
             )
             Unit

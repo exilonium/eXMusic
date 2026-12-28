@@ -614,7 +614,11 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
             val period = DataPreferences.versionCheckPeriod
             VersionCheckWorker.upsert(this@MainApplication, period.period)
             if (period.period != null) VersionCheckWorker.checkNow(this@MainApplication)
-            AutoBackupWorker.upsertPeriodic(this@MainApplication, DataPreferences.autoBackupPeriod.period)
+            AutoBackupWorker.upsertPeriodic(
+                this@MainApplication,
+                DataPreferences.autoBackupPeriod.period,
+                replace = false
+            )
         }
         Dependencies.prewarmCache()
 
