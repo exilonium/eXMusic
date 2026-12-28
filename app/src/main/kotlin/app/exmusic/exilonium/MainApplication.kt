@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
 import android.os.IBinder
@@ -12,6 +13,7 @@ import android.os.StrictMode
 import android.os.StrictMode.VmPolicy
 import android.provider.MediaStore
 import android.util.Log
+import android.util.LruCache
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -129,13 +131,19 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.annotation.ExperimentalCoilApi
 import coil3.bitmapFactoryExifOrientationStrategy
+import coil3.decode.DataSource
 import coil3.decode.ExifOrientationStrategy
+import coil3.decode.ImageSource
 import coil3.disk.DiskCache
 import coil3.disk.directory
+import coil3.fetch.FetchResult
+import coil3.fetch.Fetcher
+import coil3.fetch.SourceFetchResult
 import coil3.intercept.Interceptor
 import coil3.memory.MemoryCache
 import coil3.network.CacheStrategy
 import coil3.network.ktor3.KtorNetworkFetcherFactory
+import coil3.request.Options
 import coil3.request.SuccessResult
 import coil3.request.crossfade
 import coil3.util.DebugLogger
@@ -159,10 +167,14 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okio.Buffer
+import okio.FileSystem
 import java.io.File
+import java.io.FileNotFoundException
 
 private const val TAG = "MainActivity"
 private val FIRST_URL_REGEX by lazy { Regex("""https?://\S+""") }
+private val LOCAL_MEDIA_ALBUMART_REGEX by lazy { Regex("""^/[^/]+/audio/media/\d+/albumart$""") }
 private val coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 // Viewmodel in order to avoid recreating the entire Player state (WORKAROUND)
@@ -614,6 +626,9 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
     override fun newImageLoader(context: PlatformContext) = ImageLoader.Builder(this)
         .crossfade(true)
         .components {
+            // Read only embedded art for local MediaStore tracks so a random image sitting in
+            // the same folder never hijacks every untagged song's cover
+            add(EmbeddedArtworkFetcher.Factory(this@MainApplication))
             // Upgrade YouTube video thumbnails (i.ytimg.com) once per videoId and persist the winner
             add(
                 Interceptor { chain ->
@@ -745,3 +760,65 @@ object Dependencies {
 }
 
 open class GlobalPreferencesHolder : PreferencesHolder(Dependencies.application, "preferences")
+
+private class EmbeddedArtworkFetcher(
+    private val context: Context,
+    private val audioUri: Uri,
+    private val noArtCache: LruCache<String, Boolean>
+) : Fetcher {
+    override suspend fun fetch(): FetchResult {
+        val key = audioUri.toString()
+        if (noArtCache.get(key) == true) throw FileNotFoundException("No embedded artwork")
+
+        val bytes = withContext(Dispatchers.IO) {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, audioUri)
+                retriever.embeddedPicture
+            } catch (_: Exception) {
+                null
+            } finally {
+                try {
+                    retriever.release()
+                } catch (_: Exception) {
+                }
+            }
+        }
+        if (bytes == null || bytes.isEmpty()) {
+            noArtCache.put(key, true)
+            throw FileNotFoundException("No embedded artwork")
+        }
+
+        return SourceFetchResult(
+            source = ImageSource(
+                source = Buffer().write(bytes),
+                fileSystem = FileSystem.SYSTEM
+            ),
+            mimeType = null,
+            dataSource = DataSource.DISK
+        )
+    }
+
+    class Factory(private val context: Context) : Fetcher.Factory<coil3.Uri> {
+        private val noArtCache = LruCache<String, Boolean>(NO_ART_CACHE_SIZE)
+
+        override fun create(
+            data: coil3.Uri,
+            options: Options,
+            imageLoader: ImageLoader
+        ): Fetcher? {
+            val path = data.path ?: return null
+            if (
+                data.scheme != "content" ||
+                data.authority != "media" ||
+                !LOCAL_MEDIA_ALBUMART_REGEX.matches(path)
+            ) return null
+            val audioUri = data.toString().removeSuffix("/albumart").toUri()
+            return EmbeddedArtworkFetcher(context, audioUri, noArtCache)
+        }
+    }
+
+    private companion object {
+        const val NO_ART_CACHE_SIZE = 512
+    }
+}

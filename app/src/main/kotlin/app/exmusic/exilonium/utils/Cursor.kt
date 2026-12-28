@@ -9,13 +9,11 @@ import android.database.DataSetObserver
 import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
-import android.provider.MediaStore.Audio.Media.ALBUM_ID
 import android.provider.MediaStore.Audio.Media.ARTIST
 import android.provider.MediaStore.Audio.Media.DISPLAY_NAME
 import android.provider.MediaStore.Audio.Media.DURATION
 import android.provider.MediaStore.Audio.Media.IS_MUSIC
 import android.provider.MediaStore.Audio.Media._ID
-import androidx.core.net.toUri
 import app.exmusic.core.ui.utils.isAtLeastAndroid10
 import kotlin.properties.ReadOnlyProperty
 import kotlin.reflect.KProperty
@@ -163,8 +161,6 @@ object NoOpCursor : Cursor {
 
 class AudioMediaCursor(cursor: Cursor) : CursorDao(cursor) {
     companion object : CursorDaoCompanion<AudioMediaCursor>() {
-        val ALBUM_URI_BASE: Uri = "content://media/external/audio/albumart".toUri()
-
         override fun order(order: SortOrder) = "$DISPLAY_NAME ${order.sql}"
         override fun new(cursor: Cursor) = AudioMediaCursor(cursor)
 
@@ -183,7 +179,10 @@ class AudioMediaCursor(cursor: Cursor) : CursorDao(cursor) {
     val name by string(DISPLAY_NAME)
     val duration by int(DURATION)
     val artist by string(ARTIST)
-    private val albumId by long(ALBUM_ID)
 
-    val albumUri get() = ContentUris.withAppendedId(ALBUM_URI_BASE, albumId)
+    val albumUri: Uri
+        get() = ContentUris.withAppendedId(uri, id)
+            .buildUpon()
+            .appendPath("albumart")
+            .build()
 }

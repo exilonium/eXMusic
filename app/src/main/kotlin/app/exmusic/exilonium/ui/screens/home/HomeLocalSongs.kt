@@ -171,5 +171,12 @@ fun Context.musicFilesAsFlow(): StateFlow<List<Song>?> = flow {
         delay(5.seconds)
     }
 }.distinctUntilChanged()
-    .onEach { songs -> transaction { Database.insertSongs(songs) } }
+    .onEach { songs ->
+        transaction {
+            Database.insertSongs(songs)
+            songs.forEach { song ->
+                Database.updateThumbnailUrlIfChanged(song.id, song.thumbnailUrl)
+            }
+        }
+    }
     .stateIn(mediaScope, SharingStarted.WhileSubscribed(5_000), null)
