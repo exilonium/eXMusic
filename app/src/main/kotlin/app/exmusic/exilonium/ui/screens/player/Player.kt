@@ -58,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.TransformOrigin
@@ -470,7 +471,7 @@ fun Player(
         if (AppearancePreferences.aurora) AuroraBackground(
             artworkUri = metadata?.artworkUri,
             fallbackColor = colorPalette.background0,
-            animate = !layoutState.collapsed,
+            animate = !layoutState.collapsed && shouldBePlaying,
             modifier = Modifier
                 .fillMaxSize()
                 .clip(shape)
@@ -485,7 +486,14 @@ fun Player(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(shape)
-                .background(Color.Black.copy(alpha = 0.35f * lyricsProgress))
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Black.copy(alpha = 0.06f * lyricsProgress),
+                            Color.Black.copy(alpha = 0.14f * lyricsProgress)
+                        )
+                    )
+                )
         )
 
         val containerModifier = Modifier

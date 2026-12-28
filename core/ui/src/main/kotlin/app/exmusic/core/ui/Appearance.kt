@@ -67,33 +67,24 @@ fun appearance(
         mode == ColorMode.Dark || (mode == ColorMode.System && isSystemInDarkTheme)
     }
 
-    // Palette extraction from the sample bitmap is too expensive for the main thread, so compute
-    // it in the background and keep showing the previous palette until the new one is ready
-    val colorPalette by produceState(
-        initialValue = remember {
-            colorPaletteOf(
-                source = source,
-                darkness = darkness,
-                isDark = isDark,
-                materialAccentColor = materialAccentColor,
-                sampleBitmap = null
-            )
-        },
-        source,
-        darkness,
-        isDark,
-        materialAccentColor,
+    // Extract dynamic accent once per bitmap so toggling light/dark/AMOLED never re-runs Palette
+    val isDynamic = source == ColorSource.Dynamic
+    val dynamicAccent by produceState<Hsl?>(
+        initialValue = null,
+        isDynamic,
         sampleBitmap
     ) {
-        value = withContext(Dispatchers.Default) {
-            colorPaletteOf(
-                source = source,
-                darkness = darkness,
-                isDark = isDark,
-                materialAccentColor = materialAccentColor,
-                sampleBitmap = sampleBitmap
-            )
+        value = if (isDynamic && sampleBitmap != null) {
+            withContext(Dispatchers.Default) { dynamicAccentColorOf(sampleBitmap) }
+        } else null
+    }
+    val colorPalette = remember(source, darkness, isDark, materialAccentColor, dynamicAccent) {
+        val accent = when (source) {
+            ColorSource.Default -> defaultAccentColor
+            ColorSource.Dynamic -> dynamicAccent ?: defaultAccentColor
+            ColorSource.MaterialYou -> materialAccentColor?.hsl ?: defaultAccentColor
         }
+        colorPaletteOf(accentColor = accent, darkness = darkness, isDark = isDark)
     }
 
     return rememberAppearance(

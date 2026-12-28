@@ -6,13 +6,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import app.exmusic.core.ui.ColorPalette
+import app.exmusic.core.ui.hsl
 import app.exmusic.exilonium.preferences.AppearancePreferences
 
-private const val DARK_GLOW_ALPHA = 0.25f
-private const val LIGHT_GLOW_ALPHA = 0.12f
+private const val DARK_GLOW_ALPHA = 0.42f
+private const val LIGHT_GLOW_ALPHA = 0.16f
 private const val GLOW_RADIUS_FACTOR = 0.85f
 private const val SECONDARY_GLOW_RADIUS_FACTOR = 0.7f
 private const val SECONDARY_GLOW_ALPHA_FACTOR = 0.6f
+private const val DARK_GLOW_MAX_SAT = 0.65f
+private const val DARK_GLOW_MIN_LIGHT = 0.22f
+private const val DARK_GLOW_MAX_LIGHT = 0.34f
 
 /**
  * Paints [ColorPalette.background0] and, while aurora mode is on, bleeds two soft accent glows in
@@ -26,11 +30,21 @@ private const val SECONDARY_GLOW_ALPHA_FACTOR = 0.6f
 fun Modifier.auroraGlow(colorPalette: ColorPalette) = drawWithCache {
     val enabled = AppearancePreferences.aurora
     val alpha = if (colorPalette.isDark) DARK_GLOW_ALPHA else LIGHT_GLOW_ALPHA
+    val glowColor = if (colorPalette.isDark) {
+        val (hue, sat, light) = colorPalette.accent.hsl
+        Color.hsl(
+            hue = hue,
+            saturation = sat.coerceAtMost(DARK_GLOW_MAX_SAT),
+            lightness = light.coerceIn(DARK_GLOW_MIN_LIGHT, DARK_GLOW_MAX_LIGHT)
+        )
+    } else {
+        colorPalette.accent
+    }
     val radius = size.maxDimension * GLOW_RADIUS_FACTOR
     val primaryCenter = Offset(x = size.width, y = 0f)
     val primaryBrush = if (enabled) {
         Brush.radialGradient(
-            colors = listOf(colorPalette.accent.copy(alpha = alpha), Color.Transparent),
+            colors = listOf(glowColor.copy(alpha = alpha), Color.Transparent),
             center = primaryCenter,
             radius = radius
         )
@@ -40,7 +54,7 @@ fun Modifier.auroraGlow(colorPalette: ColorPalette) = drawWithCache {
     val secondaryBrush = if (enabled) {
         Brush.radialGradient(
             colors = listOf(
-                colorPalette.accent.copy(alpha = alpha * SECONDARY_GLOW_ALPHA_FACTOR),
+                glowColor.copy(alpha = alpha * SECONDARY_GLOW_ALPHA_FACTOR),
                 Color.Transparent
             ),
             center = secondaryCenter,

@@ -5,16 +5,22 @@ import android.os.Parcel
 import android.os.Parcelable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.ColorUtils
 import androidx.palette.graphics.Palette
 import kotlinx.parcelize.Parceler
 import kotlinx.parcelize.Parcelize
 import kotlinx.parcelize.WriteWith
-import kotlin.ranges.contains
+import kotlin.math.sqrt
 
 typealias ParcelableColor = @WriteWith<ColorParceler> Color
 typealias ParcelableDp = @WriteWith<DpParceler> Dp
+
+private const val PALETTE_SWATCH_COUNT = 24
+private const val PALETTE_RESIZE_AREA = 64 * 64
+private const val CHROMATIC_SATURATION_THRESHOLD = 0.12f
 
 @Parcelize
 @Immutable
@@ -34,7 +40,7 @@ data class ColorPalette(
     val isDark: Boolean
 ) : Parcelable
 
-private val defaultAccentColor = Color(0xff3e44ce).hsl
+internal val defaultAccentColor = Color(0xff3e44ce).hsl
 
 val defaultLightPalette = ColorPalette(
     background0 = Color(0xfffdfdfe),
@@ -62,102 +68,101 @@ val defaultDarkPalette = ColorPalette(
     isDark = true
 )
 
+// Keeps grey/monochrome covers neutral instead of forcing hue 0 into muddy red/maroon
+private fun adaptedArtworkSaturation(source: Float, minimum: Float, maximum: Float): Float {
+    val sat = source.coerceIn(0f, 1f)
+    return if (sat < CHROMATIC_SATURATION_THRESHOLD) sat else sat.coerceIn(minimum, maximum)
+}
+
+private fun contrastingOn(background: Color): Color {
+    val bg = background.toArgb()
+    val onWhite = ColorUtils.calculateContrast(android.graphics.Color.WHITE, bg)
+    val onBlack = ColorUtils.calculateContrast(android.graphics.Color.BLACK, bg)
+    return if (onWhite >= onBlack) Color.White else Color.Black
+}
+
 private fun lightColorPalette(accent: Hsl) = lightColorPalette(
     hue = accent.hue,
-    saturation = accent.saturation
+    saturation = accent.saturation,
+    lightness = accent.lightness
 )
 
-private fun lightColorPalette(hue: Float, saturation: Float) = ColorPalette(
-    background0 = Color.hsl(
+private fun lightColorPalette(hue: Float, saturation: Float, lightness: Float = 0.40f): ColorPalette {
+    val resolvedAccent = Color.hsl(
         hue = hue,
-        saturation = saturation.coerceAtMost(0.1f),
-        lightness = 0.925f
-    ),
-    background1 = Color.hsl(
-        hue = hue,
-        saturation = saturation.coerceAtMost(0.3f),
-        lightness = 0.90f
-    ),
-    background2 = Color.hsl(
-        hue = hue,
-        saturation = saturation.coerceAtMost(0.4f),
-        lightness = 0.85f
-    ),
-    text = Color.hsl(
-        hue = hue,
-        saturation = saturation.coerceAtMost(0.02f),
-        lightness = 0.12f
-    ),
-    textSecondary = Color.hsl(
-        hue = hue,
-        saturation = saturation.coerceAtMost(0.1f),
-        lightness = 0.40f
-    ),
-    textDisabled = Color.hsl(
-        hue = hue,
-        saturation = saturation.coerceAtMost(0.2f),
-        lightness = 0.65f
-    ),
-    accent = Color.hsl(
-        hue = hue,
-        saturation = saturation.coerceAtMost(0.5f),
-        lightness = 0.5f
-    ),
-    onAccent = Color.White,
-    isDefault = false,
-    isDark = false
-)
+        saturation = adaptedArtworkSaturation(saturation, minimum = 0.55f, maximum = 1f),
+        lightness = lightness.coerceIn(0.32f, 0.46f)
+    )
+    return ColorPalette(
+        background0 = Color.hsl(
+            hue = hue,
+            saturation = adaptedArtworkSaturation(saturation, minimum = 0.14f, maximum = 0.45f),
+            lightness = 0.94f
+        ),
+        background1 = Color.hsl(
+            hue = hue,
+            saturation = adaptedArtworkSaturation(saturation, minimum = 0.14f, maximum = 0.48f),
+            lightness = 0.90f
+        ),
+        background2 = Color.hsl(
+            hue = hue,
+            saturation = adaptedArtworkSaturation(saturation, minimum = 0.16f, maximum = 0.52f),
+            lightness = 0.84f
+        ),
+        text = Color.hsl(hue = hue, saturation = saturation.coerceAtMost(0.02f), lightness = 0.12f),
+        textSecondary = Color.hsl(hue = hue, saturation = saturation.coerceAtMost(0.1f), lightness = 0.40f),
+        textDisabled = Color.hsl(hue = hue, saturation = saturation.coerceAtMost(0.2f), lightness = 0.65f),
+        accent = resolvedAccent,
+        onAccent = contrastingOn(resolvedAccent),
+        isDefault = false,
+        isDark = false
+    )
+}
 
 private fun darkColorPalette(accent: Hsl, darkness: Darkness) = darkColorPalette(
     hue = accent.hue,
     saturation = accent.saturation,
+    lightness = accent.lightness,
     darkness = darkness
 )
 
 private fun darkColorPalette(
     hue: Float,
     saturation: Float,
+    lightness: Float = 0.70f,
     darkness: Darkness
-) = ColorPalette(
-    background0 = if (darkness == Darkness.Normal) Color.hsl(
+): ColorPalette {
+    val accentMaxSat = if (darkness == Darkness.AMOLED) 0.85f else 1f
+    val resolvedAccent = Color.hsl(
         hue = hue,
-        saturation = saturation.coerceAtMost(0.1f),
-        lightness = 0.10f
-    ) else Color.Black,
-    background1 = if (darkness == Darkness.Normal) Color.hsl(
-        hue = hue,
-        saturation = saturation.coerceAtMost(0.3f),
-        lightness = 0.15f
-    ) else Color.Black,
-    background2 = if (darkness == Darkness.Normal) Color.hsl(
-        hue = hue,
-        saturation = saturation.coerceAtMost(0.4f),
-        lightness = 0.2f
-    ) else Color.Black,
-    text = Color.hsl(
-        hue = hue,
-        saturation = saturation.coerceAtMost(0.02f),
-        lightness = 0.88f
-    ),
-    textSecondary = Color.hsl(
-        hue = hue,
-        saturation = saturation.coerceAtMost(0.1f),
-        lightness = 0.65f
-    ),
-    textDisabled = Color.hsl(
-        hue = hue,
-        saturation = saturation.coerceAtMost(0.2f),
-        lightness = 0.40f
-    ),
-    accent = Color.hsl(
-        hue = hue,
-        saturation = saturation.coerceAtMost(if (darkness == Darkness.AMOLED) 0.4f else 0.5f),
-        lightness = 0.5f
-    ),
-    onAccent = Color.White,
-    isDefault = false,
-    isDark = true
-)
+        saturation = adaptedArtworkSaturation(saturation, minimum = 0.65f, maximum = accentMaxSat),
+        lightness = lightness.coerceIn(0.54f, 0.64f)
+    )
+    return ColorPalette(
+        background0 = if (darkness == Darkness.Normal) Color.hsl(
+            hue = hue,
+            saturation = adaptedArtworkSaturation(saturation, minimum = 0.18f, maximum = 0.50f),
+            lightness = 0.10f
+        ) else Color.Black,
+        background1 = if (darkness == Darkness.Normal) Color.hsl(
+            hue = hue,
+            saturation = adaptedArtworkSaturation(saturation, minimum = 0.20f, maximum = 0.55f),
+            lightness = 0.14f
+        ) else Color.Black,
+        background2 = if (darkness == Darkness.Normal) Color.hsl(
+            hue = hue,
+            saturation = adaptedArtworkSaturation(saturation, minimum = 0.20f, maximum = 0.58f),
+            lightness = 0.20f
+        ) else Color.Black,
+        text = Color.hsl(hue = hue, saturation = saturation.coerceAtMost(0.02f), lightness = 0.88f),
+        textSecondary = Color.hsl(hue = hue, saturation = saturation.coerceAtMost(0.1f), lightness = 0.65f),
+        textDisabled = Color.hsl(hue = hue, saturation = saturation.coerceAtMost(0.2f), lightness = 0.40f),
+        accent = resolvedAccent,
+        onAccent = contrastingOn(resolvedAccent),
+        isDefault = false,
+        isDark = true
+    )
+}
 
 fun accentColorOf(
     source: ColorSource,
@@ -167,43 +172,33 @@ fun accentColorOf(
 ) = when (source) {
     ColorSource.Default -> defaultAccentColor
 
-    ColorSource.Dynamic -> sampleBitmap?.let { dynamicAccentColorOf(it, isDark) }
+    ColorSource.Dynamic -> sampleBitmap?.let(::dynamicAccentColorOf)
         ?: defaultAccentColor
 
     ColorSource.MaterialYou -> materialAccentColor?.hsl ?: defaultAccentColor
 }
 
-fun dynamicAccentColorOf(
-    bitmap: Bitmap,
-    isDark: Boolean
-): Hsl? {
-    val palette = Palette
-        .from(bitmap)
-        .maximumColorCount(8)
-        .let {
-            if (isDark) it.addFilter { _, hsl -> hsl[0] !in 36f..100f } else it
-        }
+/**
+ * Single-pass palette extraction keeping yellow/gold/olive hues. Scores mid-lightness swatches
+ * by `saturation * sqrt(population)` so stray fringe pixels can't hijack the theme.
+ */
+fun dynamicAccentColorOf(bitmap: Bitmap): Hsl? {
+    val all = Palette.from(bitmap)
+        .maximumColorCount(PALETTE_SWATCH_COUNT)
+        .resizeBitmapArea(PALETTE_RESIZE_AREA)
+        .clearFilters()
         .generate()
+        .swatches
+    if (all.isEmpty()) return null
 
-    val hsl = if (isDark) {
-        palette.dominantSwatch ?: Palette
-            .from(bitmap)
-            .maximumColorCount(8)
-            .generate()
-            .dominantSwatch
+    val candidates = all.filter { it.hsl[2] in 0.10f..0.90f }.ifEmpty { all }
+    val picked = candidates.maxByOrNull { it.hsl[1] * sqrt(it.population.toFloat()) } ?: return null
+    val chosen = if (picked.hsl[1] < CHROMATIC_SATURATION_THRESHOLD) {
+        all.maxByOrNull { it.population } ?: picked
     } else {
-        palette.dominantSwatch
-    }?.hsl ?: return null
-
-    val arr = if (hsl[1] < 0.08)
-        palette.swatches
-            .map(Palette.Swatch::getHsl)
-            .sortedByDescending(FloatArray::component2)
-            .find { it[1] != 0f }
-            ?: hsl
-    else hsl
-
-    return arr.hsl
+        picked
+    }
+    return chosen.hsl.hsl
 }
 
 fun ColorPalette.amoled() = if (isDark) {
@@ -212,18 +207,18 @@ fun ColorPalette.amoled() = if (isDark) {
     copy(
         background0 = Color.hsl(
             hue = hue,
-            saturation = saturation.coerceAtMost(0.1f),
+            saturation = adaptedArtworkSaturation(saturation, minimum = 0.18f, maximum = 0.50f),
             lightness = 0.10f
         ),
         background1 = Color.hsl(
             hue = hue,
-            saturation = saturation.coerceAtMost(0.3f),
-            lightness = 0.15f
+            saturation = adaptedArtworkSaturation(saturation, minimum = 0.20f, maximum = 0.55f),
+            lightness = 0.14f
         ),
         background2 = Color.hsl(
             hue = hue,
-            saturation = saturation.coerceAtMost(0.4f),
-            lightness = 0.2f
+            saturation = adaptedArtworkSaturation(saturation, minimum = 0.20f, maximum = 0.58f),
+            lightness = 0.20f
         )
     )
 } else this
@@ -234,17 +229,24 @@ fun colorPaletteOf(
     isDark: Boolean,
     materialAccentColor: Color?,
     sampleBitmap: Bitmap?
-): ColorPalette {
-    val accentColor = accentColorOf(
+): ColorPalette = colorPaletteOf(
+    accentColor = accentColorOf(
         source = source,
         isDark = isDark,
         materialAccentColor = materialAccentColor,
         sampleBitmap = sampleBitmap
-    )
+    ),
+    darkness = darkness,
+    isDark = isDark
+)
 
-    return (if (isDark) darkColorPalette(accentColor, darkness) else lightColorPalette(accentColor))
+fun colorPaletteOf(
+    accentColor: Hsl,
+    darkness: Darkness,
+    isDark: Boolean
+): ColorPalette =
+    (if (isDark) darkColorPalette(accentColor, darkness) else lightColorPalette(accentColor))
         .copy(isDefault = accentColor == defaultAccentColor)
-}
 
 inline val ColorPalette.isPureBlack get() = background0 == Color.Black
 inline val ColorPalette.collapsedPlayerProgressBar
