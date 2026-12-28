@@ -20,7 +20,8 @@ import androidx.compose.ui.unit.dp
 import app.exmusic.exilonium.utils.LyricSentence
 import app.exmusic.exilonium.utils.LyricWord
 
-internal val WORD_RISE = 2.dp
+internal val WORD_RISE = 3.5.dp
+internal val LINE_WAIT_DROP = 3.dp
 internal val WIPE_FEATHER = 30.dp
 internal val GLOW_RADIUS = 6.dp
 internal val GLOW_ROOM = 10.dp
@@ -28,26 +29,22 @@ internal const val GLOW_ALPHA = 0.62f
 internal const val UNSUNG_ALPHA = 0.45f
 internal const val BROWSING_ALPHA = 0.8f
 internal const val INACTIVE_SCALE = 0.98f
-internal val DUET_LANE = 44.dp
-internal const val SCROLL_LEAD_MIN_MS = 350L
-internal const val SCROLL_LEAD_MAX_MS = 500L
+internal val LYRICS_ANCHORED_PADDING = 20.dp
+internal val LYRICS_FAR_PADDING = 44.dp
+internal val LYRICS_TAP_PAD_H = 8.dp
+internal val LYRICS_TAP_PAD_V = 4.dp
+internal const val LYRIC_SCROLL_MS = 650
 internal const val LYRIC_SETTLE_MS = 400
 internal val LYRIC_EASING = CubicBezierEasing(0.41f, 0f, 0.12f, 0.99f)
-internal const val STAGGER_STEPS = 3
-internal const val STAGGER_FRACTION = 0.06f
 internal val LINE_FALLOFF_ALPHA = floatArrayOf(1f, 0.74f, 0.6f, 0.48f, 0.4f, 0.34f)
 internal val LINE_FALLOFF_BLUR = arrayOf(0.dp, 1.dp, 1.dp, 1.7.dp, 2.4.dp)
 
-internal class LyricScrollRun(val id: Int, val delta: Float, val durationMs: Int) {
-    val spanMs: Float get() = durationMs * (1f + STAGGER_FRACTION * STAGGER_STEPS)
-}
-
-private const val GROW_HEADROOM = 3f
+private const val GROW_HEADROOM = 2.5f
 private const val RISE_MS = 700f
 private const val RISE_MIN_MS = 250f
 private const val LIFT_QUICK_MS = 150f
 private const val LIFT_HELD_MS = 900f
-private const val LIFT_FLOOR = 0.25f
+private const val LIFT_FLOOR = 0.60f
 
 private const val GROW_MAX_CHARS = 7
 private const val GROW_MIN_SOLO_MS = 1_100L

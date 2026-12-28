@@ -38,7 +38,8 @@ internal fun FullscreenGapIndicator(
     isSung: Boolean,
     isPlaying: Boolean,
     playbackSpeed: Float,
-    color: Color
+    color: Color,
+    seekTrigger: Int = 0
 ) {
     val duration = (sentence.endMs - sentence.startMs).coerceAtLeast(1L)
     val smoothPosition = rememberWordSyncPositionProvider(
@@ -46,7 +47,8 @@ internal fun FullscreenGapIndicator(
         positionProvider = positionProvider,
         isPlaying = isPlaying,
         playbackSpeed = playbackSpeed,
-        active = isActive
+        active = isActive,
+        seekTrigger = seekTrigger
     )
     val activeWave = isPlaying && isActive
     CircularWavyProgressIndicator(

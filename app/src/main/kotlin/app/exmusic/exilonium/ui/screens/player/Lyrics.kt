@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -16,7 +15,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.DragInteraction
@@ -57,7 +55,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -150,8 +147,9 @@ private const val MAX_UPDATE_DELAY = 500L
 private const val SNAP_BACK_NEAR_MS = 600L
 private const val SNAP_BACK_FAR_MS = 5_000L
 
-// How much a synchronized lyrics line shrinks while it is being pressed, so a tap is visible
-private const val PRESSED_LINE_SCALE = 0.94f
+// Subtle press shrink for the compact overlay; fullscreen uses Mochy's text-hugging tap pill instead
+private const val PRESSED_LINE_SCALE = 0.97f
+private val LYRICS_TAP_SHAPE = RoundedCornerShape(14.dp)
 
 enum class LyricsMode {
     WORD_SYNC,
@@ -587,6 +585,10 @@ fun Lyrics(
                 var seekTrigger by remember { mutableIntStateOf(0) }
 
                 var browsingByDrag by remember(synchronizedLyrics) { mutableStateOf(false) }
+
+                LaunchedEffect(isPlaying) {
+                    if (isPlaying) browsingByDrag = false
+                }
                 val controlsOnScroll = rememberLyricsControlsOnScroll(
                     onReveal = onShowControls,
                     onHide = onHideControls
@@ -634,7 +636,8 @@ fun Lyrics(
                     positionProvider = { synchronizedLyrics?.positionProvider?.invoke() ?: 0L },
                     isPlaying = isPlaying,
                     playbackSpeed = binder?.player?.playbackParameters?.speed ?: 1f,
-                    active = hasWordSync
+                    active = hasWordSync,
+                    seekTrigger = seekTrigger
                 )
                 LaunchedEffect(synchronizedLyrics, lifecycleOwner) {
                     val currentSynchronizedLyrics = synchronizedLyrics ?: return@LaunchedEffect
@@ -660,19 +663,10 @@ fun Lyrics(
                 var lastSyncedIndex by remember(synchronizedLyrics) { mutableIntStateOf(-1) }
                 var lastSeekTrigger by remember(synchronizedLyrics) { mutableIntStateOf(0) }
                 var wasBrowsing by remember(synchronizedLyrics) { mutableStateOf(false) }
-                var scrollRun by remember(synchronizedLyrics) {
-                    mutableStateOf(LyricScrollRun(0, 0f, LYRIC_SETTLE_MS))
+                val stagger = remember(synchronizedLyrics) {
+                    LyricsStagger(synchronizedLyrics?.sentences?.size ?: 0)
                 }
-                val scrollSince = remember(synchronizedLyrics) { mutableFloatStateOf(0f) }
-
-                LaunchedEffect(scrollRun.id) {
-                    if (scrollRun.id == 0) return@LaunchedEffect
-                    animate(
-                        initialValue = 0f,
-                        targetValue = scrollRun.spanMs,
-                        animationSpec = tween(scrollRun.spanMs.toInt(), easing = LinearEasing)
-                    ) { value, _ -> scrollSince.floatValue = value }
-                }
+                LaunchedEffect(stagger) { stagger.run() }
 
                 LaunchedEffect(
                     synchronizedLyrics,
@@ -712,33 +706,47 @@ fun Lyrics(
                     val visible = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
 
                     when {
-                        !shouldAnimate -> lazyListState.scrollToItem(
-                            index = targetIndex,
-                            scrollOffset = centerOffset
-                        )
-
-                        visible != null && fullScreen -> {
-                            val distance = visible.offset.toFloat()
-                            val sentences = currentSynchronizedLyrics.sentences
-                            val current = sentences.getOrNull(currentSynchronizedLyrics.index)
-                            val next = sentences.getOrNull(currentSynchronizedLyrics.index + 1)
-                            val gap = if (current != null && next != null) {
-                                next.startMs - current.endMs
-                            } else {
-                                SCROLL_LEAD_MIN_MS
-                            }
-                            val span = gap.coerceIn(SCROLL_LEAD_MIN_MS, SCROLL_LEAD_MAX_MS).toInt()
-                            scrollRun = LyricScrollRun(scrollRun.id + 1, distance, span)
-                            lazyListState.animateScrollBy(
-                                value = distance,
-                                animationSpec = tween(durationMillis = span, easing = LYRIC_EASING)
+                        !shouldAnimate -> {
+                            stagger.reset()
+                            lazyListState.scrollToItem(
+                                index = targetIndex,
+                                scrollOffset = centerOffset
                             )
                         }
 
-                        else -> lazyListState.animateScrollToItem(
-                            index = targetIndex,
-                            scrollOffset = centerOffset
-                        )
+                        visible != null && fullScreen -> {
+                            val distance = visible.offset.toFloat()
+                            stagger.anchorRow = targetIndex
+                            lazyListState.scroll {
+                                var previous = 0f
+                                animate(
+                                    initialValue = 0f,
+                                    targetValue = distance,
+                                    animationSpec = tween(durationMillis = LYRIC_SCROLL_MS, easing = LYRIC_EASING)
+                                ) { value, _ ->
+                                    val consumed = scrollBy(value - previous)
+                                    previous += consumed
+                                    if (consumed != 0f) {
+                                        for (item in lazyListState.layoutInfo.visibleItemsInfo) {
+                                            val lags = if (distance >= 0f) {
+                                                item.index > targetIndex
+                                            } else {
+                                                item.index < targetIndex
+                                            }
+                                            if (lags) stagger.holdBack(item.index, consumed)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        else -> {
+                            stagger.reset()
+                            lazyListState.animateScrollToItem(
+                                index = targetIndex,
+                                scrollOffset = centerOffset
+                            )
+                        }
                     }
 
                     // Keep active line anchored in normal mode when preceding sublyrics resize
@@ -764,10 +772,6 @@ fun Lyrics(
                 ) else typography.xs.center.medium
 
                 val lineRoom = if (fullScreen) GLOW_ROOM else 0.dp
-                val haptic = rememberHapticFeedback()
-                val hasDuet = remember(synchronizedLyrics) {
-                    synchronizedLyrics?.sentences?.any { it.agent != null } == true
-                }
                 val browsing = fullScreen && browsingByDrag
                 val blurEnabled = fullScreen && isAtLeastAndroid12 && PlayerPreferences.lyricsBlur
 
@@ -778,9 +782,7 @@ fun Lyrics(
                     verticalArrangement = if (fullScreen) Arrangement.Top else Arrangement.Center,
                     contentPadding = if (fullScreen) PaddingValues(
                         top = 56.dp - lineRoom,
-                        bottom = maxHeight * 0.8f,
-                        start = 24.dp - lineRoom,
-                        end = 24.dp - lineRoom
+                        bottom = maxHeight * 0.8f
                     ) else PaddingValues(horizontal = 48.dp),
                     modifier = Modifier
                         .let {
@@ -825,18 +827,13 @@ fun Lyrics(
                             isWordSyncedEnabled &&
                             (fullScreen || isCurrentLine)
 
-                        val tailAlpha = if (fullScreen && leadSentence.isWordSynced && isWordSyncedEnabled) {
-                            animateFloatAsState(
-                                targetValue = if (isSung) 1f else UNSUNG_ALPHA,
-                                label = ""
-                            ).value
-                        } else UNSUNG_ALPHA
+                        val tailAlpha = if (fullScreen) UNSUNG_ALPHA else 0.35f
 
                         val color = if (!useWordSync || sentence.text.isBlank()) {
                             animateColorAsState(
                                 when {
                                     pressed || isCurrentLine -> Color.White
-                                    fullScreen -> Color.White.copy(alpha = if (isSung) 1f else UNSUNG_ALPHA)
+                                    fullScreen -> Color.White.copy(alpha = UNSUNG_ALPHA)
                                     else -> colorPalette.textDisabled
                                 },
                                 animationSpec = tween(
@@ -847,12 +844,12 @@ fun Lyrics(
                         } else Color.White
                         val scaleState = animateFloatAsState(
                             targetValue = when {
-                                pressed -> PRESSED_LINE_SCALE
+                                pressed && !fullScreen -> PRESSED_LINE_SCALE
                                 fullScreen && !isCurrentLine -> INACTIVE_SCALE
                                 else -> 1f
                             },
                             animationSpec = tween(
-                                durationMillis = if (pressed) 120 else LYRIC_SETTLE_MS,
+                                durationMillis = if (pressed && !fullScreen) 120 else LYRIC_SETTLE_MS,
                                 easing = LYRIC_EASING
                             ),
                             label = ""
@@ -879,6 +876,11 @@ fun Lyrics(
                             TextAlign.Center -> Alignment.Center
                             else -> Alignment.CenterStart
                         }
+                        val columnAlign = when (lineAlign) {
+                            TextAlign.End -> Alignment.End
+                            TextAlign.Center -> Alignment.CenterHorizontally
+                            else -> Alignment.Start
+                        }
                         val lineTransformOriginX = when (lineAlign) {
                             TextAlign.End -> 1f
                             TextAlign.Center -> 0.5f
@@ -886,24 +888,35 @@ fun Lyrics(
                         }
                         val lineStyle = if (fullScreen) lyricStyle.copy(textAlign = lineAlign) else lyricStyle
 
-                        val behind = if (scrollRun.delta >= 0f) {
-                            index - synchronizedLyrics.index
-                        } else {
-                            synchronizedLyrics.index - index
+                        val onLineClick: () -> Unit = {
+                            binder?.player?.seekTo(
+                                (sentence.startMs - lyricsState.offset + (lyrics?.startTime ?: 0L))
+                                    .coerceAtLeast(0L)
+                            )
+                            synchronizedLyrics.seekToIndex(index)
+                            browsingByDrag = false
+                            seekTrigger++
                         }
-                        val staggerDelay = behind.coerceIn(0, STAGGER_STEPS) *
-                            STAGGER_FRACTION * scrollRun.durationMs
 
-                        val lineModifier = Modifier
+                        val anchoredInset = LYRICS_ANCHORED_PADDING - LYRICS_TAP_PAD_H
+                        val farInset = LYRICS_FAR_PADDING - LYRICS_TAP_PAD_H
+                        val startInset = when (lineAlign) {
+                            TextAlign.End, TextAlign.Center -> farInset
+                            else -> anchoredInset
+                        }
+                        val endInset = when (lineAlign) {
+                            TextAlign.Start, TextAlign.Center -> farInset
+                            else -> anchoredInset
+                        }
+                        val roomDiffH = if (fullScreen && useWordSync) {
+                            (lineRoom - LYRICS_TAP_PAD_H).coerceAtLeast(0.dp)
+                        } else 0.dp
+                        val roomDiffV = if (fullScreen && useWordSync) {
+                            (lineRoom - LYRICS_TAP_PAD_V).coerceAtLeast(0.dp)
+                        } else 0.dp
+
+                        val rowLayerModifier = Modifier
                             .fillMaxWidth()
-                            .let {
-                                if (fullScreen && hasDuet && lineAlign != TextAlign.Center) {
-                                    it.padding(
-                                        start = if (lineAlign == TextAlign.End) DUET_LANE else 0.dp,
-                                        end = if (lineAlign == TextAlign.Start) DUET_LANE else 0.dp
-                                    )
-                                } else it
-                            }
                             .graphicsLayer {
                                 val currentScale = scaleState.value
                                 scaleX = currentScale
@@ -911,44 +924,45 @@ fun Lyrics(
                                 if (fullScreen) {
                                     alpha = lineAlphaState?.value ?: 1f
                                     transformOrigin = TransformOrigin(lineTransformOriginX, 0.5f)
-                                    translationY = if (staggerDelay > 0f) {
-                                        val elapsed = scrollSince.floatValue
-                                        scrollRun.delta * (
-                                            LYRIC_EASING.transform((elapsed / scrollRun.durationMs).coerceIn(0f, 1f)) -
-                                                LYRIC_EASING.transform(
-                                                    ((elapsed - staggerDelay) / scrollRun.durationMs).coerceIn(0f, 1f)
-                                                )
-                                            )
-                                    } else {
-                                        0f
+                                    val drop = if (useWordSync) 0f else {
+                                        ((1f - currentScale) / (1f - INACTIVE_SCALE)) * LINE_WAIT_DROP.toPx()
                                     }
+                                    translationY = stagger.lagOf(index) + drop
                                 }
                             }
                             .let {
                                 if (blurRadius > 0.dp) it.blur(blurRadius, BlurredEdgeTreatment.Unbounded)
                                 else it
                             }
-                            .let { if (fullScreen) it.clip(RoundedCornerShape(10.dp)) else it }
-                            .clickable(
-                                interactionSource = interactionSource,
-                                indication = ripple(),
-                                enabled = binder?.player != null
-                            ) {
-                                haptic.performTickHaptic()
-                                binder?.player?.seekTo(
-                                    (sentence.startMs - lyricsState.offset + (lyrics?.startTime ?: 0L))
-                                        .coerceAtLeast(0L)
-                                )
-                                synchronizedLyrics.update()
-                                browsingByDrag = false
-                                seekTrigger++
-                            }
-                            .padding(vertical = if (fullScreen) 12.dp - lineRoom else 4.dp)
 
-                        val nonWordModifier = if (lineRoom > 0.dp) lineModifier.padding(lineRoom) else lineModifier
+                        val lineModifier = rowLayerModifier
+                            .let {
+                                if (fullScreen) it.padding(
+                                    start = (startInset - roomDiffH).coerceAtLeast(0.dp),
+                                    end = (endInset - roomDiffH).coerceAtLeast(0.dp),
+                                    top = (12.dp - LYRICS_TAP_PAD_V - roomDiffV).coerceAtLeast(0.dp),
+                                    bottom = (12.dp - LYRICS_TAP_PAD_V - roomDiffV).coerceAtLeast(0.dp)
+                                ) else it
+                                    .clickable(
+                                        interactionSource = interactionSource,
+                                        indication = ripple(),
+                                        enabled = binder?.player != null,
+                                        onClick = onLineClick
+                                    )
+                                    .padding(vertical = 4.dp)
+                            }
+
+                        val nonWordModifier = if (fullScreen) {
+                            Modifier.padding(horizontal = LYRICS_TAP_PAD_H, vertical = LYRICS_TAP_PAD_V)
+                        } else lineModifier
 
                         if (sentence.text.isBlank()) Box(
-                            modifier = nonWordModifier,
+                            modifier = if (fullScreen) rowLayerModifier.padding(
+                                start = startInset + LYRICS_TAP_PAD_H,
+                                end = endInset + LYRICS_TAP_PAD_H,
+                                top = 12.dp,
+                                bottom = 12.dp
+                            ) else lineModifier,
                             contentAlignment = lineAlignment
                         ) {
                             if (fullScreen) FullscreenGapIndicator(
@@ -958,131 +972,156 @@ fun Lyrics(
                                 isSung = isSung,
                                 isPlaying = isPlaying,
                                 playbackSpeed = binder?.player?.playbackParameters?.speed ?: 1f,
-                                color = color
+                                color = color,
+                                seekTrigger = seekTrigger
                             ) else Image(
                                 painter = painterResource(R.drawable.musical_notes),
                                 contentDescription = null,
                                 colorFilter = ColorFilter.tint(color),
                                 modifier = Modifier.height(typography.xs.fontSize.dp)
                             )
-                        } else if (backingSentence == null) {
-                            if (useWordSync) WordSyncedLyricLine(
-                                sentence = leadSentence,
-                                positionProvider = wordSyncPositionProvider,
-                                textStyle = lineStyle,
-                                modifier = lineModifier,
-                                isActive = isCurrentLine,
-                                glow = blurEnabled && isCurrentLine,
-                                rise = fullScreen,
-                                roomDp = lineRoom,
-                                tailAlpha = if (fullScreen) tailAlpha else 0.35f,
-                                contentAlignment = lineAlignment
-                            ) else BasicText(
-                                text = leadSentence.text,
-                                style = lineStyle.color(color),
-                                modifier = nonWordModifier
-                            )
                         } else {
                             var backingVisible by remember(backingSentence) { mutableStateOf(false) }
-                            if (backingSentence.isWordSynced && isWordSyncedEnabled) {
-                                LaunchedEffect(isCurrentLine, isPlaying, backingSentence, lifecycleOwner) {
-                                    val openAt = backingSentence.startMs - BACKING_LEAD_MS
-                                    val closeAt = backingSentence.endMs
-                                    val speed = (binder?.player?.playbackParameters?.speed ?: 1f).coerceAtLeast(0.1f)
-                                    lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                                        val initialNow = synchronizedLyrics.positionProvider()
-                                        if (!isCurrentLine && initialNow !in openAt until closeAt) {
-                                            backingVisible = false
-                                            return@repeatOnLifecycle
-                                        }
-                                        while (true) {
-                                            val now = synchronizedLyrics.positionProvider()
-                                            backingVisible = now in openAt until closeAt
-                                            if (!isPlaying || now >= closeAt || (!isCurrentLine && now < openAt)) break
-                                            val target = if (now < openAt) openAt else closeAt
-                                            delay(((target - now) / speed).toLong().coerceIn(16L, 250L))
+                            val backingOpen = if (backingSentence != null) {
+                                if (backingSentence.isWordSynced && isWordSyncedEnabled) {
+                                    LaunchedEffect(isCurrentLine, isPlaying, backingSentence, lifecycleOwner) {
+                                        val openAt = backingSentence.startMs - BACKING_LEAD_MS
+                                        val closeAt = backingSentence.endMs
+                                        val speed = (
+                                            binder?.player?.playbackParameters?.speed ?: 1f
+                                            ).coerceAtLeast(0.1f)
+                                        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                                            val initialNow = synchronizedLyrics.positionProvider()
+                                            if (!isCurrentLine && initialNow !in openAt until closeAt) {
+                                                backingVisible = false
+                                                return@repeatOnLifecycle
+                                            }
+                                            while (true) {
+                                                val now = synchronizedLyrics.positionProvider()
+                                                backingVisible = now in openAt until closeAt
+                                                if (!isPlaying || now >= closeAt || (!isCurrentLine && now < openAt)) {
+                                                    break
+                                                }
+                                                val target = if (now < openAt) openAt else closeAt
+                                                delay(((target - now) / speed).toLong().coerceIn(16L, 250L))
+                                            }
                                         }
                                     }
+                                } else {
+                                    backingVisible = isCurrentLine
                                 }
-                            } else {
-                                backingVisible = isCurrentLine
-                            }
-
-                            val backingOpen = animateFloatAsState(
-                                targetValue = if (backingVisible) 1f else 0f,
-                                animationSpec = if (backingVisible) tween(
-                                    durationMillis = BACKING_OPEN_MS,
-                                    easing = LYRIC_EASING
-                                ) else tween(
-                                    durationMillis = BACKING_CLOSE_MS,
-                                    delayMillis = if (isSung) LYRIC_SETTLE_MS else 0,
-                                    easing = FastOutSlowInEasing
-                                ),
-                                label = "backingOpen"
-                            )
-                            val backingStyle = if (fullScreen) lineStyle.copy(
-                                fontSize = BACKING_FONT_SIZE,
-                                lineHeight = BACKING_LINE_HEIGHT
-                            ) else lineStyle.copy(
-                                fontSize = 11.sp,
-                                lineHeight = 14.sp
-                            )
-                            val backingUseWordSync = backingSentence.isWordSynced &&
-                                isWordSyncedEnabled &&
-                                (fullScreen || isCurrentLine || backingVisible)
-
-                            Column(modifier = lineModifier) {
-                                if (useWordSync) WordSyncedLyricLine(
-                                    sentence = leadSentence,
-                                    positionProvider = wordSyncPositionProvider,
-                                    textStyle = lineStyle,
-                                    isActive = isCurrentLine,
-                                    glow = blurEnabled && isCurrentLine,
-                                    rise = fullScreen,
-                                    roomDp = lineRoom,
-                                    tailAlpha = if (fullScreen) tailAlpha else 0.35f,
-                                    contentAlignment = lineAlignment,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) else BasicText(
-                                    text = leadSentence.text,
-                                    style = lineStyle.color(color),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .let { if (lineRoom > 0.dp) it.padding(lineRoom) else it }
+                                animateFloatAsState(
+                                    targetValue = if (backingVisible) 1f else 0f,
+                                    animationSpec = if (backingVisible) tween(
+                                        durationMillis = BACKING_OPEN_MS,
+                                        easing = LYRIC_EASING
+                                    ) else tween(
+                                        durationMillis = BACKING_CLOSE_MS,
+                                        delayMillis = if (isSung) LYRIC_SETTLE_MS else 0,
+                                        easing = FastOutSlowInEasing
+                                    ),
+                                    label = "backingOpen"
                                 )
+                            } else null
 
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .revealBacking(
-                                            progress = backingOpen,
-                                            transformOriginX = lineTransformOriginX
-                                        )
-                                        .let {
-                                            if (lineRoom > 0.dp) it.padding(
+                            val leadAndBacking: @Composable () -> Unit = {
+                                Column(horizontalAlignment = columnAlign) {
+                                    if (useWordSync) WordSyncedLyricLine(
+                                        sentence = leadSentence,
+                                        positionProvider = wordSyncPositionProvider,
+                                        textStyle = lineStyle,
+                                        isActive = isCurrentLine,
+                                        glow = blurEnabled && isCurrentLine,
+                                        rise = fullScreen,
+                                        roomDp = lineRoom,
+                                        tailAlpha = tailAlpha,
+                                        contentAlignment = lineAlignment
+                                    ) else BasicText(
+                                        text = leadSentence.text,
+                                        style = lineStyle.color(color),
+                                        modifier = if (fullScreen && backingSentence != null) {
+                                            Modifier.padding(
+                                                start = LYRICS_TAP_PAD_H,
+                                                end = LYRICS_TAP_PAD_H,
+                                                top = LYRICS_TAP_PAD_V
+                                            )
+                                        } else if (fullScreen) {
+                                            nonWordModifier
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+
+                                    if (backingSentence != null && backingOpen != null) {
+                                        val backingStyle = if (fullScreen) lineStyle.copy(
+                                            fontSize = BACKING_FONT_SIZE,
+                                            lineHeight = BACKING_LINE_HEIGHT
+                                        ) else lineStyle.copy(fontSize = 11.sp, lineHeight = 14.sp)
+                                        val backingUseWordSync = backingSentence.isWordSynced &&
+                                            isWordSyncedEnabled &&
+                                            (fullScreen || isCurrentLine || backingVisible)
+                                        val backingInnerPad = when {
+                                            !fullScreen -> Modifier.padding(top = 2.dp)
+
+                                            useWordSync -> Modifier.padding(
                                                 start = lineRoom,
                                                 end = lineRoom,
                                                 bottom = lineRoom
-                                            ) else it.padding(top = 2.dp)
+                                            )
+
+                                            else -> Modifier.padding(
+                                                start = LYRICS_TAP_PAD_H,
+                                                end = LYRICS_TAP_PAD_H,
+                                                bottom = LYRICS_TAP_PAD_V
+                                            )
                                         }
-                                        .graphicsLayer { alpha = BACKING_ALPHA }
-                                ) {
-                                    if (backingUseWordSync) WordSyncedLyricLine(
-                                        sentence = backingSentence,
-                                        positionProvider = wordSyncPositionProvider,
-                                        textStyle = backingStyle,
-                                        isActive = isCurrentLine || backingVisible,
-                                        glow = false,
-                                        roomDp = 0.dp,
-                                        tailAlpha = if (fullScreen) tailAlpha else 0.35f,
-                                        contentAlignment = lineAlignment,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) else BasicText(
-                                        text = backingSentence.text,
-                                        style = backingStyle.color(color),
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
+                                        Box(
+                                            modifier = Modifier
+                                                .revealBacking(
+                                                    progress = backingOpen,
+                                                    transformOriginX = lineTransformOriginX
+                                                )
+                                                .then(backingInnerPad)
+                                                .graphicsLayer { alpha = BACKING_ALPHA }
+                                        ) {
+                                            if (backingUseWordSync) WordSyncedLyricLine(
+                                                sentence = backingSentence,
+                                                positionProvider = wordSyncPositionProvider,
+                                                textStyle = backingStyle,
+                                                isActive = isCurrentLine || backingVisible,
+                                                glow = false,
+                                                roomDp = 0.dp,
+                                                tailAlpha = tailAlpha,
+                                                contentAlignment = lineAlignment
+                                            ) else BasicText(
+                                                text = backingSentence.text,
+                                                style = backingStyle.color(color)
+                                            )
+                                        }
+                                    }
                                 }
+                            }
+
+                            Column(
+                                horizontalAlignment = columnAlign,
+                                modifier = lineModifier
+                            ) {
+                                if (fullScreen) Box {
+                                    // Tap target sits behind the text and hugs it so blur/glow are never clipped
+                                    Spacer(
+                                        modifier = Modifier
+                                            .matchParentSize()
+                                            .padding(horizontal = roomDiffH, vertical = roomDiffV)
+                                            .clip(LYRICS_TAP_SHAPE)
+                                            .clickable(
+                                                interactionSource = interactionSource,
+                                                indication = ripple(),
+                                                enabled = binder?.player != null,
+                                                onClick = onLineClick
+                                            )
+                                    )
+                                    leadAndBacking()
+                                } else leadAndBacking()
                             }
                         }
                     }

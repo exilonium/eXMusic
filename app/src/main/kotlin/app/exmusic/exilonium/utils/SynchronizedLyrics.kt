@@ -67,6 +67,11 @@ class SynchronizedLyrics(
         } else false
     }
 
+    fun seekToIndex(targetIndex: Int) {
+        if (sentences.isEmpty()) return
+        index = targetIndex.coerceIn(0, sentences.lastIndex)
+    }
+
     fun millisUntilNextSentence(): Long? {
         val position = positionProvider()
         val next = nextSentenceIndex(position)

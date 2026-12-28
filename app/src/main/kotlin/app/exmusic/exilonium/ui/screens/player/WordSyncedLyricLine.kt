@@ -1,6 +1,7 @@
 package app.exmusic.exilonium.ui.screens.player
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -44,6 +45,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import app.exmusic.exilonium.utils.LyricSentence
 import app.exmusic.exilonium.utils.color
+import kotlin.math.abs
+import kotlin.math.exp
 
 private fun horizontalAt(
     layout: TextLayoutResult,
@@ -226,20 +229,30 @@ private fun ContentDrawScope.drawPerWordWipe(
     }
 }
 
+private const val CLOCK_SNAP_MS = 250.0
+private const val CLOCK_PULL_TIME_MS = 60.0
+private const val CLOCK_CARRY_MAX_MS = 2_000L
+
 @Composable
 internal fun rememberWordSyncPositionProvider(
     key: Any?,
     positionProvider: () -> Long,
     isPlaying: Boolean,
     playbackSpeed: Float,
-    active: Boolean
+    active: Boolean,
+    seekTrigger: Int = 0
 ): () -> Long {
     val currentPositionProvider by rememberUpdatedState(positionProvider)
     val currentPlaybackSpeed by rememberUpdatedState(playbackSpeed)
     val clockState = remember(key) { mutableLongStateOf(positionProvider()) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    LaunchedEffect(key, isPlaying, active, lifecycleOwner) {
+    // Snap immediately on tap-seek, including short seeks below CLOCK_SNAP_MS
+    LaunchedEffect(key, seekTrigger) {
+        clockState.longValue = currentPositionProvider()
+    }
+
+    LaunchedEffect(key, isPlaying, active, seekTrigger, lifecycleOwner) {
         if (!active) return@LaunchedEffect
         if (!isPlaying) {
             clockState.longValue = currentPositionProvider()
@@ -247,30 +260,44 @@ internal fun rememberWordSyncPositionProvider(
         }
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             var lastFrameNanos = 0L
-            var currentPos = currentPositionProvider().toDouble()
-            clockState.longValue = currentPos.toLong()
+            var reportedMs = Long.MIN_VALUE
+            var reportedAtMs = 0L
+            var smoothed = currentPositionProvider().coerceAtLeast(0L).toDouble()
+            clockState.longValue = smoothed.toLong()
 
             while (true) {
                 withFrameNanos { frameNanos ->
-                    val dtMs = if (lastFrameNanos == 0L) {
+                    val fresh = lastFrameNanos == 0L
+                    val nowMs = frameNanos / 1_000_000.0
+                    val elapsedMs = if (fresh) {
                         0.0
                     } else {
                         ((frameNanos - lastFrameNanos) / 1_000_000.0).coerceIn(0.0, 100.0)
                     }
                     lastFrameNanos = frameNanos
 
-                    val freshPos = currentPositionProvider().toDouble()
+                    val reported = currentPositionProvider().coerceAtLeast(0L)
                     val speed = currentPlaybackSpeed.toDouble().coerceAtLeast(0.1)
-                    val step = dtMs * speed
-                    val error = freshPos - currentPos
 
-                    if (kotlin.math.abs(error) > 1200.0) {
-                        currentPos = freshPos
-                    } else {
-                        val closing = (error * (dtMs / (dtMs + 400.0))).coerceIn(-0.5 * step, 0.35 * step)
-                        currentPos += step + closing
+                    if (fresh || reported != reportedMs) {
+                        reportedMs = reported
+                        reportedAtMs = if (fresh) nowMs.toLong() else (nowMs - elapsedMs / 2.0).toLong()
                     }
-                    clockState.longValue = currentPos.toLong()
+                    val carriedMs = (nowMs.toLong() - reportedAtMs).coerceIn(0L, CLOCK_CARRY_MAX_MS)
+                    val carried = reported + carriedMs * speed
+
+                    if (fresh) {
+                        smoothed = carried
+                    } else {
+                        val predicted = smoothed + elapsedMs * speed
+                        val gap = carried - predicted
+                        smoothed = if (abs(gap) > CLOCK_SNAP_MS) {
+                            carried
+                        } else {
+                            predicted + gap * (1.0 - exp(-elapsedMs / CLOCK_PULL_TIME_MS))
+                        }
+                    }
+                    clockState.longValue = smoothed.toLong()
                 }
             }
         }
@@ -314,6 +341,12 @@ internal fun WordSyncedLyricLine(
         targetValue = if (glow) GLOW_ALPHA else 0f,
         animationSpec = tween(durationMillis = 420),
         label = "lyricGlow"
+    )
+    // Snap on immediately for live/tap-seeked lines; fade finished lines down to tailAlpha
+    val sweptAlpha by animateFloatAsState(
+        targetValue = if (isActive) 1f else 0f,
+        animationSpec = if (isActive) snap() else tween(durationMillis = LYRIC_SETTLE_MS, easing = LYRIC_EASING),
+        label = "lyricSwept"
     )
     val showGlow by remember { derivedStateOf { glowAlpha > 0.01f } }
     val roomModifier = if (roomDp > 0.dp) Modifier.padding(roomDp) else Modifier
@@ -394,6 +427,7 @@ internal fun WordSyncedLyricLine(
             modifier = riseModifier(
                 Modifier
                     .graphicsLayer {
+                        alpha = sweptAlpha
                         compositingStrategy = if (isActive) {
                             CompositingStrategy.Offscreen
                         } else {
@@ -404,8 +438,7 @@ internal fun WordSyncedLyricLine(
                     .drawWithContent {
                         val layout = textLayoutResult
                         val currentPos = currentPositionProvider()
-                        if (layout == null || currentPos < minStartMs) return@drawWithContent
-                        if (!rise && !isActive && currentPos >= maxEndMs) return@drawWithContent
+                        if (layout == null || currentPos < minStartMs || sweptAlpha <= 0.01f) return@drawWithContent
                         if (currentPos >= maxEndMs) {
                             drawContent()
                             return@drawWithContent
