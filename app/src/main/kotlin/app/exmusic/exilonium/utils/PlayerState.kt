@@ -66,7 +66,7 @@ fun Player?.positionAndDurationState(
     delay: Duration = 500.milliseconds
 ): State<Pair<Long, Long>> {
     val state = remember {
-        mutableStateOf(this?.let { currentPosition to duration } ?: (0L to 1L))
+        mutableStateOf(this?.let { currentPosition to duration } ?: (0L to 0L))
     }
     var isPlaying by remember(this) { mutableStateOf(this?.isPlaying == true) }
 
@@ -78,7 +78,7 @@ fun Player?.positionAndDurationState(
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                state.value = player.currentPosition to state.value.second
+                state.value = player.currentPosition to player.duration
             }
 
             override fun onPositionDiscontinuity(

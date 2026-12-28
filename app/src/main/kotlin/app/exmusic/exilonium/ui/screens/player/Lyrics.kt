@@ -319,7 +319,7 @@ fun Lyrics(
     if (editing) TextFieldDialog(
         hintText = stringResource(R.string.enter_lyrics),
         initialTextInput = (if (shouldShowSynchronizedLyrics) {
-            lyrics?.synced?.let { SynchronizedLyricsParser.toLrcString(it) }
+            lyrics?.synced?.let { SynchronizedLyricsParser.toLrcString(it).removePrefix(MANUAL_SYNC_TAG).trimStart() }
         } else lyrics?.fixed).orEmpty(),
         lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 10),
         isTextInputValid = { true },
@@ -329,11 +329,17 @@ fun Lyrics(
                 runCatching {
                     currentEnsureSongInserted()
 
+                    val savedSynced = if (
+                        it.isBlank() ||
+                        SynchronizedLyricsParser.hasWordSync(it) ||
+                        it.startsWith(MANUAL_SYNC_TAG)
+                    ) it else "$MANUAL_SYNC_TAG\n$it"
+
                     Database.upsert(
                         if (shouldShowSynchronizedLyrics) Lyrics(
                             songId = mediaId,
                             fixed = lyrics?.fixed,
-                            synced = it
+                            synced = savedSynced
                         ) else Lyrics(
                             songId = mediaId,
                             fixed = it,
@@ -1064,7 +1070,7 @@ fun Lyrics(
                 }
             } else BasicText(
                 text = lyrics?.fixed.orEmpty(),
-                style = if (fullScreen) typography.l.bold.color(Color.White.copy(alpha = 0.9f))
+                style = if (fullScreen) typography.l.bold.copy(lineHeight = 32.sp).color(Color.White.copy(alpha = 0.9f))
                 else typography.xs.center.medium.color(colorPalette.onOverlay),
                 modifier = Modifier
                     .let {
@@ -1073,7 +1079,14 @@ fun Lyrics(
                     }
                     .verticalScroll(rememberScrollState())
                     .fillMaxWidth()
-                    .padding(vertical = maxHeight / 4, horizontal = 28.dp)
+                    .let {
+                        if (fullScreen) it.padding(
+                            top = 56.dp,
+                            bottom = maxHeight / 4,
+                            start = 28.dp,
+                            end = 28.dp
+                        ) else it.padding(vertical = maxHeight / 4, horizontal = 28.dp)
+                    }
             )
         }
 
