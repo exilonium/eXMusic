@@ -84,16 +84,18 @@ inline fun <T : Innertube.Item> ItemsPage(
         }
     }
 
-    LaunchedEffect(shouldLoad, updatedProvider) {
+    LaunchedEffect(shouldLoad, tag) {
         if (!shouldLoad) return@LaunchedEffect
         val provideItems = updatedProvider ?: return@LaunchedEffect
 
         withContext(Dispatchers.IO) {
             provideItems(itemsPage?.continuation)
         }?.onSuccess {
-            if (it == null) {
-                if (itemsPage == null) itemsPage = Innertube.ItemsPage(null, null)
-            } else itemsPage += it
+            itemsPage = if (it == null) {
+                itemsPage?.copy(continuation = null) ?: Innertube.ItemsPage(null, null)
+            } else {
+                itemsPage + it
+            }
         }?.onFailure {
             itemsPage = itemsPage?.copy(continuation = null)
         }?.exceptionOrNull()?.printStackTrace()
