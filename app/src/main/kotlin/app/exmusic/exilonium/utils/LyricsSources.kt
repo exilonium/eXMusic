@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
@@ -39,19 +40,9 @@ enum class LyricsSource(
         detail = "Apple Music timings by recording",
         wordSynced = true
     ),
-    BINI_LYRICS(
-        label = "Bini Lyrics",
-        detail = "Binimum Apple Music TTML",
-        wordSynced = true
-    ),
     BETTER_LYRICS(
         label = "BetterLyrics",
         detail = "Apple Music TTML, word by word",
-        wordSynced = true
-    ),
-    PAXSENIX(
-        label = "Paxsenix",
-        detail = "Apple Music syllable & line sync",
         wordSynced = true
     ),
     BETTER_LYRICS_PORTATO(
@@ -64,19 +55,29 @@ enum class LyricsSource(
         detail = "Syllable-synced community mirrors",
         wordSynced = true
     ),
+    BINI_LYRICS(
+        label = "Bini Lyrics",
+        detail = "Binimum Apple Music TTML",
+        wordSynced = true
+    ),
+    PAXSENIX(
+        label = "Paxsenix",
+        detail = "Apple Music syllable & line sync",
+        wordSynced = true
+    ),
     YOULYPLUS(
         label = "YouLyPlus",
         detail = "Multi-server KPoe word sync",
         wordSynced = true
     ),
-    SIMP_MUSIC(
-        label = "SimpMusic",
-        detail = "Matched by video ID",
-        wordSynced = true
-    ),
     UNISON(
         label = "Unison",
         detail = "Listener-contributed word sync",
+        wordSynced = true
+    ),
+    SIMP_MUSIC(
+        label = "SimpMusic",
+        detail = "Matched by video ID",
         wordSynced = true
     ),
     LRCLIB(
@@ -98,7 +99,9 @@ enum class LyricsSource(
     companion object {
         private val prevDefaults = setOf(
             "LRCRED,BETTER_LYRICS,BETTER_LYRICS_PORTATO,LYRICS_PLUS,SIMP_MUSIC,UNISON,LRCLIB,KUGOU,YOUTUBE_MUSIC",
-            "LRCRED,BETTER_LYRICS,LYRICS_PLUS,UNISON,BETTER_LYRICS_PORTATO,LRCLIB,KUGOU,YOUTUBE_MUSIC,SIMP_MUSIC"
+            "LRCRED,BETTER_LYRICS,LYRICS_PLUS,UNISON,BETTER_LYRICS_PORTATO,LRCLIB,KUGOU,YOUTUBE_MUSIC,SIMP_MUSIC",
+            "LRCRED,BINI_LYRICS,BETTER_LYRICS,PAXSENIX,BETTER_LYRICS_PORTATO,LYRICS_PLUS," +
+                "YOULYPLUS,SIMP_MUSIC,UNISON,LRCLIB,KUGOU,YOUTUBE_MUSIC"
         )
         val defaultOrderString: String = entries.joinToString(",") { it.name }
 
@@ -133,6 +136,7 @@ enum class LyricsSource(
 object LyricsRepository {
     private const val BETTER_LYRICS_URL = "https://lyrics-api.boidu.dev/getLyrics"
     private const val BETTER_LYRICS_PORTATO_URL = "https://lyrics-api.boidu.dev/qq/getLyrics"
+    private const val PROVIDER_TIMEOUT_MS = 6_000L
     private const val SIMP_MUSIC_URL = "https://api-lyrics.simpmusic.org/v1/"
     private const val SIMP_MUSIC_TOLERANCE_SEC = 10L
 
@@ -272,15 +276,17 @@ object LyricsRepository {
     ): String? {
         updateProviderState(mediaId, source, LyricsProviderState.FETCHING)
         try {
-            val found = fetchSyncedFromSource(
-                source,
-                videoId,
-                title,
-                artist,
-                album,
-                durationMs,
-                durationSec
-            )?.takeIf { it.isNotBlank() }
+            val found = withTimeoutOrNull(PROVIDER_TIMEOUT_MS) {
+                fetchSyncedFromSource(
+                    source,
+                    videoId,
+                    title,
+                    artist,
+                    album,
+                    durationMs,
+                    durationSec
+                )
+            }?.takeIf { it.isNotBlank() }
             if (found != null) {
                 cachedBySong.getOrPut(mediaId) { ConcurrentHashMap() }[source] = found
                 updateProviderState(mediaId, source, LyricsProviderState.FOUND)

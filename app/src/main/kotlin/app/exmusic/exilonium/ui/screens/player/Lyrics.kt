@@ -247,70 +247,68 @@ fun Lyrics(
         }
     }
 
-    LaunchedEffect(mediaId, shouldShowSynchronizedLyrics, isWordSyncedEnabled, lifecycleOwner) {
+    LaunchedEffect(mediaId, shouldShowSynchronizedLyrics, isWordSyncedEnabled) {
         runCatching {
-            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                withContext(Dispatchers.IO) {
-                    Database
-                        .lyrics(mediaId)
-                        .distinctUntilChanged()
-                        .cancellable()
-                        .collect { currentLyrics ->
-                            val hasSynced = !currentLyrics?.synced.isNullOrBlank()
-                            val hasFixed = !currentLyrics?.fixed.isNullOrBlank()
-                            val isWordSynced = hasSynced &&
-                                SynchronizedLyricsParser.hasWordSync(currentLyrics.synced)
-                            val isManuallyPickedSynced =
-                                currentLyrics?.synced?.startsWith(MANUAL_SYNC_TAG) == true
+            withContext(Dispatchers.IO) {
+                Database
+                    .lyrics(mediaId)
+                    .distinctUntilChanged()
+                    .cancellable()
+                    .collect { currentLyrics ->
+                        val hasSynced = !currentLyrics?.synced.isNullOrBlank()
+                        val hasFixed = !currentLyrics?.fixed.isNullOrBlank()
+                        val isWordSynced = hasSynced &&
+                            SynchronizedLyricsParser.hasWordSync(currentLyrics.synced)
+                        val isManuallyPickedSynced =
+                            currentLyrics?.synced?.startsWith(MANUAL_SYNC_TAG) == true
 
-                            if (currentLyrics != null) {
-                                withContext(Dispatchers.Main) {
-                                    lyrics = currentLyrics
-                                    currentSource = LyricsRepository.currentSource(mediaId)
-                                    error = !hasFixed && (!shouldShowSynchronizedLyrics || !hasSynced)
-                                }
-                            }
-
-                            val missingLyrics = !hasFixed || !hasSynced
-                            val missingWordSync = shouldShowSynchronizedLyrics &&
-                                isWordSyncedEnabled &&
-                                !isWordSynced &&
-                                !isManuallyPickedSynced
-                            val isManualSource = currentLyrics != null &&
-                                LyricsRepository.hasManualSource(mediaId)
-                            val needsFetch = !isManualSource && (
-                                (!shouldUpdateLyrics && currentLyrics == null) ||
-                                    (shouldUpdateLyrics && (missingLyrics || missingWordSync))
-                                )
-
-                            if (!needsFetch) return@collect
-
-                            val updated = fetchLyricsUpdate(
-                                mediaId = mediaId,
-                                currentLyrics = currentLyrics,
-                                isWordSynced = isWordSynced,
-                                isManuallyPickedSynced = isManuallyPickedSynced,
-                                isWordSyncedEnabled = isWordSyncedEnabled,
-                                mediaMetadataProvider = currentMediaMetadataProvider,
-                                durationProvider = currentDurationProvider
-                            )
-
+                        if (currentLyrics != null) {
                             withContext(Dispatchers.Main) {
-                                lyrics = updated
+                                lyrics = currentLyrics
                                 currentSource = LyricsRepository.currentSource(mediaId)
-                                error = updated.fixed.isNullOrBlank() &&
-                                    (!shouldShowSynchronizedLyrics || updated.synced.isNullOrBlank())
-                            }
-
-                            this@withContext.ensureActive()
-                            transaction {
-                                runCatching {
-                                    currentEnsureSongInserted()
-                                    Database.upsert(updated)
-                                }
+                                error = !hasFixed && (!shouldShowSynchronizedLyrics || !hasSynced)
                             }
                         }
-                }
+
+                        val missingLyrics = !hasFixed || !hasSynced
+                        val missingWordSync = shouldShowSynchronizedLyrics &&
+                            isWordSyncedEnabled &&
+                            !isWordSynced &&
+                            !isManuallyPickedSynced
+                        val isManualSource = currentLyrics != null &&
+                            LyricsRepository.hasManualSource(mediaId)
+                        val needsFetch = !isManualSource && (
+                            (!shouldUpdateLyrics && currentLyrics == null) ||
+                                (shouldUpdateLyrics && (missingLyrics || missingWordSync))
+                            )
+
+                        if (!needsFetch) return@collect
+
+                        val updated = fetchLyricsUpdate(
+                            mediaId = mediaId,
+                            currentLyrics = currentLyrics,
+                            isWordSynced = isWordSynced,
+                            isManuallyPickedSynced = isManuallyPickedSynced,
+                            isWordSyncedEnabled = isWordSyncedEnabled,
+                            mediaMetadataProvider = currentMediaMetadataProvider,
+                            durationProvider = currentDurationProvider
+                        )
+
+                        withContext(Dispatchers.Main) {
+                            lyrics = updated
+                            currentSource = LyricsRepository.currentSource(mediaId)
+                            error = updated.fixed.isNullOrBlank() &&
+                                (!shouldShowSynchronizedLyrics || updated.synced.isNullOrBlank())
+                        }
+
+                        this@withContext.ensureActive()
+                        transaction {
+                            runCatching {
+                                currentEnsureSongInserted()
+                                Database.upsert(updated)
+                            }
+                        }
+                    }
             }
         }.exceptionOrNull()?.let {
             if (it is CancellationException) throw it
