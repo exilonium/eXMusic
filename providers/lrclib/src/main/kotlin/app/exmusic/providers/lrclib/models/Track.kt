@@ -18,6 +18,8 @@ data class Track(
     val lrc by lazy { syncedLyrics?.let { LrcParser.parse(it)?.toLrcFile() } }
 }
 
-internal fun List<Track>.bestMatchingFor(title: String, duration: Duration) =
-    firstOrNull { it.duration.toLong() == duration.inWholeSeconds }
-        ?: minByOrNull { abs(it.trackName.length - title.length) }
+internal fun List<Track>.bestMatchingFor(title: String, duration: Duration): Track? {
+    val targetSec = duration.inWholeSeconds
+    if (targetSec <= 0L) return minByOrNull { abs(it.trackName.length - title.length) }
+    return minByOrNull { abs(it.duration - targetSec) }
+}

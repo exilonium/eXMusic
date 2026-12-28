@@ -119,6 +119,7 @@ import app.exmusic.exilonium.ui.modifiers.verticalFadingEdge
 import app.exmusic.exilonium.utils.DisposableListener
 import app.exmusic.exilonium.utils.LyricsRepository
 import app.exmusic.exilonium.utils.LyricsSource
+import app.exmusic.exilonium.utils.LyricsVideoSync
 import app.exmusic.exilonium.utils.SynchronizedLyrics
 import app.exmusic.exilonium.utils.SynchronizedLyricsParser
 import app.exmusic.exilonium.utils.SynchronizedLyricsState
@@ -537,10 +538,31 @@ fun Lyrics(
             } ?: SynchronizedLyricsState(sentences = null, offset = 0L)
         }
 
-        val synchronizedLyrics = remember(lyricsState) {
+        var videoMap by remember(mediaId) { mutableStateOf<LyricsVideoSync.VideoMap?>(null) }
+
+        LaunchedEffect(mediaId, showSynchronizedLyrics, lyricsState, lyrics?.startTime) {
+            val rawSynced = lyrics?.synced
+            val sentences = lyricsState.sentences
+            if (
+                !showSynchronizedLyrics ||
+                mediaId.startsWith(LOCAL_KEY_PREFIX) ||
+                lyrics?.startTime != null ||
+                sentences == null ||
+                rawSynced.isNullOrBlank() ||
+                rawSynced.startsWith(MANUAL_SYNC_TAG)
+            ) {
+                videoMap = null
+                return@LaunchedEffect
+            }
+            videoMap = LyricsVideoSync.alignVideoMap(mediaId, sentences, rawSynced.hashCode())
+        }
+
+        val activeVideoMap = if (lyrics?.startTime == null) videoMap else null
+        val synchronizedLyrics = remember(lyricsState, activeVideoMap) {
             invalidLrc = lyricsState.sentences == null
-            lyricsState.sentences?.let {
-                SynchronizedLyrics(it.toImmutableList()) {
+            lyricsState.sentences?.let { raw ->
+                val mapped = activeVideoMap?.remap(raw) ?: raw
+                SynchronizedLyrics(mapped.toImmutableList()) {
                     binder?.player?.let { player ->
                         player.currentPosition + UPDATE_DELAY + lyricsState.offset -
                             (lyrics?.startTime ?: 0L)
