@@ -216,13 +216,15 @@ object LyricsRepository {
         val durationSec = if (durationMs > 0) durationMs / 1000 else 0L
 
         coroutineScope {
-            val syncedTasks: List<Pair<LyricsSource, Deferred<String?>>> = activeOrder
-                .filter { it != LyricsSource.YOUTUBE_MUSIC }
-                .map { source ->
-                    source to async {
-                        fetchAndTrackSource(mediaId, source, videoId, title, artist, album, durationMs, durationSec)
+            val syncedTasks: List<Pair<LyricsSource, Deferred<String?>>> = if (existingSynced.isNullOrBlank()) {
+                activeOrder
+                    .filter { it != LyricsSource.YOUTUBE_MUSIC }
+                    .map { source ->
+                        source to async {
+                            fetchAndTrackSource(mediaId, source, videoId, title, artist, album, durationMs, durationSec)
+                        }
                     }
-                }
+            } else emptyList()
             val shouldFetchYoutube = existingFixed.isNullOrBlank() &&
                 LyricsSource.YOUTUBE_MUSIC in enabled &&
                 !videoId.isNullOrBlank()

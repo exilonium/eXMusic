@@ -46,16 +46,18 @@ class SynchronizedLyrics(
     var index by mutableIntStateOf(currentIndex)
         private set
 
-    private val currentIndex: Int
-        get() {
-            val position = positionProvider()
-            var idx = -1
-            for (i in sentences.indices) {
-                if (sentences[i].startMs > position) break
-                idx = i
-            }
-            return if (idx == -1) 0 else idx
+    private fun nextSentenceIndex(position: Long): Int {
+        var lo = 0
+        var hi = sentences.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (sentences[mid].startMs <= position) lo = mid + 1 else hi = mid
         }
+        return lo
+    }
+
+    private val currentIndex: Int
+        get() = (nextSentenceIndex(positionProvider()) - 1).coerceAtLeast(0)
 
     fun update(): Boolean {
         val newIndex = currentIndex
@@ -67,10 +69,8 @@ class SynchronizedLyrics(
 
     fun millisUntilNextSentence(): Long? {
         val position = positionProvider()
-        for (sentence in sentences) {
-            if (sentence.startMs > position) return sentence.startMs - position
-        }
-        return null
+        val next = nextSentenceIndex(position)
+        return if (next < sentences.size) sentences[next].startMs - position else null
     }
 }
 

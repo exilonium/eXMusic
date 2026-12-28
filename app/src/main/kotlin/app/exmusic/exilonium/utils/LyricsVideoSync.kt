@@ -1,5 +1,6 @@
 package app.exmusic.exilonium.utils
 
+import android.os.SystemClock
 import app.exmusic.providers.utils.sharedHttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.post
@@ -12,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.Normalizer
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToLong
@@ -25,6 +27,10 @@ object LyricsVideoSync {
     private const val ANDROID_CLIENT_VERSION = "20.10.38"
     private const val MAX_CAPTION_CACHE_SIZE = 16
     private const val MAX_MAP_CACHE_SIZE = 64
+    private const val MISS_RETRY_MS = 5 * 60_000L
+    private const val MAX_UPLOADED_TRIES = 2
+    private const val MIN_STREAM_LENGTH = 20
+    private const val MAX_MS_PER_LETTER = 250L
     private const val MAX_GRAM_REPEATS = 60
     private const val MIN_LINE_SCORE = 0.34f
     private const val MAX_CANDIDATES = 4
@@ -45,15 +51,24 @@ object LyricsVideoSync {
     private const val MAX_DRIFT_SLOPE = 4L
     private const val MAX_REACH_MS = 30_000L
 
-    private val pTagRegex = """<p\b[^>]*\bt="(\d+)"[^>]*>(.*?)</p>"""
+    private val pTagRegex = """<p\b([^>]*)>(.*?)</p>"""
         .toRegex(RegexOption.DOT_MATCHES_ALL)
+    private val tAttrRegex = """\bt="(\d+)"""".toRegex()
+    private val dAttrRegex = """\bd="(\d+)"""".toRegex()
     private val innerTagRegex = """<[^>]+>""".toRegex()
     private val bracketNoiseRegex = """^\[[^\]]*]$""".toRegex()
-    private val nonWordRegex = """[^\p{L}\p{N}]+""".toRegex()
     private val htmlEntityRegex = """&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);""".toRegex()
 
-    private val captionCache = object : LinkedHashMap<String, List<CaptionCue>?>(MAX_CAPTION_CACHE_SIZE, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<CaptionCue>?>?): Boolean =
+    private class CachedTracks(val tracks: List<TrackRef>?, val atMs: Long)
+    private class TrackRef(val url: String, val isEn: Boolean, val isAuto: Boolean)
+
+    private val trackCache = object : LinkedHashMap<String, CachedTracks>(MAX_CAPTION_CACHE_SIZE, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedTracks>?): Boolean =
+            size > MAX_CAPTION_CACHE_SIZE
+    }
+
+    private val cueCache = object : LinkedHashMap<String, List<CaptionCue>>(MAX_CAPTION_CACHE_SIZE, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<CaptionCue>>?): Boolean =
             size > MAX_CAPTION_CACHE_SIZE
     }
 
@@ -62,7 +77,11 @@ object LyricsVideoSync {
             size > MAX_MAP_CACHE_SIZE
     }
 
-    internal data class CaptionCue(val startMs: Long, val text: String)
+    internal data class CaptionCue(val startMs: Long, val endMs: Long, val text: String)
+
+    private class CaptionStream(val text: String, val times: LongArray) {
+        fun timeAt(pos: Int): Long = times[pos.coerceIn(0, times.lastIndex)]
+    }
 
     private class Anchor(val lyricMs: Long, val videoMs: Long, val score: Float) {
         val deltaMs: Long get() = videoMs - lyricMs
@@ -147,8 +166,13 @@ object LyricsVideoSync {
 
         fun remap(sentences: List<LyricSentence>): List<LyricSentence> = sentences.map { sentence ->
             val shift = deltaAt(sentence.startMs)
-            val newStart = (sentence.startMs + shift).coerceAtLeast(0L)
-            val newEnd = (sentence.endMs + shift).coerceAtLeast(newStart)
+            val isIntroGap = sentence.text.isBlank() && sentence.startMs == 0L
+            val newStart = if (isIntroGap) 0L else (sentence.startMs + shift).coerceAtLeast(0L)
+            val newEnd = if (sentence.text.isBlank()) {
+                videoMsAt(sentence.endMs).coerceAtLeast(newStart)
+            } else {
+                (sentence.endMs + shift).coerceAtLeast(newStart)
+            }
             if (sentence.words.isEmpty()) {
                 sentence.copy(startMs = newStart, endMs = newEnd)
             } else {
@@ -176,30 +200,68 @@ object LyricsVideoSync {
             if (mapCache.containsKey(cacheKey)) return mapCache[cacheKey]
         }
 
-        val cues = withContext(Dispatchers.IO) {
-            synchronized(captionCache) {
-                if (captionCache.containsKey(videoId)) return@withContext captionCache[videoId]
-            }
-            val fetched = try {
-                fetchCaptionCues(videoId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
-            synchronized(captionCache) { captionCache[videoId] = fetched }
-            fetched
-        } ?: return null.also { synchronized(mapCache) { mapCache[cacheKey] = null } }
+        val tracks = fetchTracksCached(videoId) ?: return null
+        val sung = sentences.filter { it.text.isNotBlank() }
+        val candidates = selectTrackCandidates(tracks)
+        var best: Pair<Int, VideoMap>? = null
 
-        val map = withContext(Dispatchers.Default) {
-            align(sentences.filter { it.text.isNotBlank() }, cues)?.takeIf { it.isShifted }
+        for (track in candidates) {
+            val cues = fetchCuesCached(track.url)
+            val aligned = cues?.let {
+                withContext(Dispatchers.Default) { alignWithCount(sung, it) }
+            }
+            if (aligned != null) {
+                if (track.isAuto) {
+                    val map = aligned.second.takeIf { it.isShifted }
+                    synchronized(mapCache) { mapCache[cacheKey] = map }
+                    return map
+                }
+                if (best == null || aligned.first > best.first) best = aligned
+            }
         }
 
+        val map = best?.second?.takeIf { it.isShifted }
         synchronized(mapCache) { mapCache[cacheKey] = map }
         return map
     }
 
-    private suspend fun fetchCaptionCues(videoId: String): List<CaptionCue>? {
+    private suspend fun fetchTracksCached(videoId: String): List<TrackRef>? = withContext(Dispatchers.IO) {
+        synchronized(trackCache) {
+            trackCache[videoId]?.let { cached ->
+                if (cached.tracks != null || SystemClock.elapsedRealtime() - cached.atMs < MISS_RETRY_MS) {
+                    return@withContext cached.tracks
+                }
+            }
+        }
+        val fetched = try {
+            fetchTrackRefs(videoId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        synchronized(trackCache) {
+            trackCache[videoId] = CachedTracks(fetched, SystemClock.elapsedRealtime())
+        }
+        fetched
+    }
+
+    private suspend fun fetchCuesCached(url: String): List<CaptionCue>? = withContext(Dispatchers.IO) {
+        synchronized(cueCache) {
+            cueCache[url]?.let { return@withContext it }
+        }
+        val fetched = try {
+            parseTimedText(sharedHttpClient.get(url).bodyAsText())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (fetched != null) synchronized(cueCache) { cueCache[url] = fetched }
+        fetched
+    }
+
+    private suspend fun fetchTrackRefs(videoId: String): List<TrackRef>? {
         val body = JSONObject()
             .put("videoId", videoId)
             .put(
@@ -223,35 +285,46 @@ object LyricsVideoSync {
             ?.optJSONObject("playerCaptionsTracklistRenderer")
             ?.optJSONArray("captionTracks")
             ?: return null
-        val captionUrl = pickCaptionUrl(tracks) ?: return null
-        return parseTimedText(sharedHttpClient.get(captionUrl).bodyAsText())
+        return parseTrackRefs(tracks).takeIf { it.isNotEmpty() }
     }
 
-    private fun pickCaptionUrl(tracks: JSONArray): String? {
-        val parsed = (0 until tracks.length()).mapNotNull { i ->
+    private fun parseTrackRefs(tracks: JSONArray): List<TrackRef> =
+        (0 until tracks.length()).mapNotNull { i ->
             val track = tracks.optJSONObject(i) ?: return@mapNotNull null
             val url = track.optString("baseUrl").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            Triple(url, track.optString("languageCode").startsWith("en"), track.optString("kind") == "asr")
+            TrackRef(
+                url = url,
+                isEn = track.optString("languageCode").startsWith("en"),
+                isAuto = track.optString("kind") == "asr"
+            )
         }
-        return parsed.firstOrNull { it.third && it.second }?.first
-            ?: parsed.firstOrNull { it.third }?.first
-            ?: parsed.firstOrNull { it.second }?.first
-            ?: parsed.firstOrNull()?.first
+
+    private fun selectTrackCandidates(tracks: List<TrackRef>): List<TrackRef> {
+        val auto = tracks.firstOrNull { it.isAuto && it.isEn } ?: tracks.firstOrNull { it.isAuto }
+        val uploaded = tracks.filter { !it.isAuto }
+            .sortedByDescending { it.isEn }
+            .take(MAX_UPLOADED_TRIES)
+        return listOfNotNull(auto) + uploaded
     }
 
     internal fun parseTimedText(xml: String): List<CaptionCue> =
         pTagRegex.findAll(xml).mapNotNull { match ->
-            val startMs = match.groupValues[1].toLongOrNull() ?: return@mapNotNull null
+            val attrs = match.groupValues[1]
+            val startMs = tAttrRegex.find(attrs)?.groupValues?.get(1)?.toLongOrNull() ?: return@mapNotNull null
+            val durMs = dAttrRegex.find(attrs)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
             val rawText = match.groupValues[2].replace(innerTagRegex, "")
             val text = unescapeHtml(rawText).replace('\n', ' ').trim()
             if (text.isEmpty() || bracketNoiseRegex.matches(text)) null
-            else CaptionCue(startMs, text)
+            else CaptionCue(startMs, startMs + durMs, text)
         }.toList()
 
-    internal fun align(sentences: List<LyricSentence>, cues: List<CaptionCue>): VideoMap? {
-        val (stream, cueStarts) = buildCaptionStream(cues) ?: return null
-        val gram = if (isMostlyCjk(stream)) 2 else 3
-        val index = buildGramIndex(stream, gram)
+    internal fun align(sentences: List<LyricSentence>, cues: List<CaptionCue>): VideoMap? =
+        alignWithCount(sentences, cues)?.second
+
+    private fun alignWithCount(sentences: List<LyricSentence>, cues: List<CaptionCue>): Pair<Int, VideoMap>? {
+        val stream = buildCaptionStream(cues) ?: return null
+        val gram = if (isMostlyCjk(stream.text)) 2 else 3
+        val index = buildGramIndex(stream.text, gram)
         val usable = sentences.mapNotNull { s ->
             normalize(s.text).takeIf { it.length >= gram + 2 }?.let { it to s.startMs }
         }
@@ -260,33 +333,35 @@ object LyricsVideoSync {
         val nodes = ArrayList<Node>()
         usable.forEachIndexed { lineIndex, (norm, startMs) ->
             for ((pos, score) in candidatePositions(norm, gram, index)) {
-                nodes += Node(lineIndex, startMs, timeAt(cueStarts, pos), pos, score)
+                nodes += Node(lineIndex, startMs, stream.timeAt(pos), pos, score)
             }
         }
         val anchors = dropOutliers(bestPath(nodes).map { Anchor(it.lyricMs, it.videoMs, it.score) })
         if (anchors.size < MIN_ANCHORS || anchors.size < usable.size * MIN_MATCHED_SHARE) return null
         val runs = runsOf(anchors) ?: return null
-        return VideoMap(runs)
+        return anchors.size to VideoMap(runs)
     }
 
-    private fun buildCaptionStream(cues: List<CaptionCue>): Pair<String, List<Pair<Int, Long>>>? {
-        val stream = StringBuilder()
-        val cueStarts = ArrayList<Pair<Int, Long>>(cues.size)
+    private fun buildCaptionStream(cues: List<CaptionCue>): CaptionStream? {
+        val text = StringBuilder()
+        val times = ArrayList<Long>()
         for (cue in cues) {
-            val norm = normalize(cue.text)
-            if (norm.isNotEmpty()) {
-                cueStarts += stream.length to cue.startMs
-                stream.append(norm)
+            val letters = normalize(cue.text)
+            if (letters.isEmpty()) continue
+            val perLetter = min((cue.endMs - cue.startMs).coerceAtLeast(0L) / letters.length, MAX_MS_PER_LETTER)
+            for (k in letters.indices) {
+                text.append(letters[k])
+                times += cue.startMs + perLetter * k
             }
         }
-        return if (stream.length >= 6) stream.toString() to cueStarts else null
+        return if (text.length >= MIN_STREAM_LENGTH) CaptionStream(text.toString(), times.toLongArray()) else null
     }
 
     private fun buildGramIndex(stream: CharSequence, gram: Int): Map<String, IntArray> {
         val map = HashMap<String, MutableList<Int>>()
         for (i in 0..stream.length - gram) {
             val key = stream.substring(i, i + gram)
-            val list = map.getOrPut(key) { ArrayList() }
+            val list = map.getOrPut(key) { ArrayList(2) }
             if (list.size <= MAX_GRAM_REPEATS) list += i
         }
         return map.filterValues { it.size <= MAX_GRAM_REPEATS }
@@ -303,14 +378,14 @@ object LyricsVideoSync {
         val bucketWidth = maxOf(4, line.length / 4)
         val votes = HashMap<Int, Int>()
         val starts = HashMap<Int, MutableList<Int>>()
+        val seen = HashSet<Int>()
 
         for (offset in 0 until gramCount) {
             val hits = index[line.substring(offset, offset + gram)] ?: continue
-            val seen = HashSet<Int>()
+            seen.clear()
             for (hit in hits) {
                 val start = hit - offset
-                if (start < 0) continue
-                val bucket = start / bucketWidth
+                val bucket = Math.floorDiv(start, bucketWidth)
                 for (b in bucket - 1..bucket + 1) {
                     if (seen.add(b)) votes[b] = (votes[b] ?: 0) + 1
                 }
@@ -429,32 +504,34 @@ object LyricsVideoSync {
         return Fit(meanY - slope * meanX, slope)
     }
 
-    private fun timeAt(cueStarts: List<Pair<Int, Long>>, pos: Int): Long {
-        var lo = 0
-        var hi = cueStarts.lastIndex
-        while (lo < hi) {
-            val mid = (lo + hi + 1) ushr 1
-            if (cueStarts[mid].first <= pos) lo = mid else hi = mid - 1
-        }
-        return cueStarts[lo].second
-    }
-
     private fun interpolate(fromMs: Long, fromDelta: Long, toMs: Long, toDelta: Long, atMs: Long): Long {
         if (toMs <= fromMs) return toDelta
         val t = (atMs - fromMs).toDouble() / (toMs - fromMs)
         return fromDelta + ((toDelta - fromDelta) * t.coerceIn(0.0, 1.0)).roundToLong()
     }
 
-    private fun normalize(text: String): String =
-        text.lowercase().replace(nonWordRegex, "")
+    private fun normalize(text: String): String {
+        val folded = Normalizer.normalize(text, Normalizer.Form.NFKC).lowercase()
+        val out = StringBuilder(folded.length)
+        for (ch in folded) {
+            if (ch.isLetterOrDigit()) {
+                out.append(if (ch in '\u30A1'..'\u30F6') ch - 0x60 else ch)
+            }
+        }
+        return out.toString()
+    }
 
     private fun isMostlyCjk(text: CharSequence): Boolean {
         var cjk = 0
         for (i in 0 until text.length) {
-            val code = text[i].code
-            if (code in 0x3040..0x9FFF || code in 0xAC00..0xD7AF) cjk++
+            val ch = text[i]
+            if (ch in '\u3040'..'\u30FF' || ch in '\u4E00'..'\u9FFF' ||
+                ch in '\uAC00'..'\uD7AF' || ch in '\u3400'..'\u4DBF'
+            ) {
+                cjk++
+            }
         }
-        return cjk * 2 > text.length
+        return cjk * 10 >= text.length * 4
     }
 
     private fun median(values: List<Long>): Long {
