@@ -234,6 +234,7 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.util)
     implementation(libs.compose.shimmer)
+    implementation(libs.compose.reorderable)
     implementation(libs.compose.lottie)
     implementation(libs.compose.material3)
 

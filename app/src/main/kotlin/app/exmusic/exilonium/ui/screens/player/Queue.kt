@@ -1,7 +1,6 @@
 package app.exmusic.exilonium.ui.screens.player
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
@@ -13,6 +12,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -43,17 +44,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -63,9 +69,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import app.exmusic.compose.persist.persist
-import app.exmusic.compose.reordering.animateItemPlacement
-import app.exmusic.compose.reordering.draggedItem
-import app.exmusic.compose.reordering.rememberReorderingState
 import app.exmusic.core.data.enums.PlaylistSortBy
 import app.exmusic.core.data.enums.SortOrder
 import app.exmusic.core.ui.Dimensions
@@ -86,12 +89,10 @@ import app.exmusic.exilonium.ui.components.LocalMenuState
 import app.exmusic.exilonium.ui.components.MusicBars
 import app.exmusic.exilonium.ui.components.themed.BaseMediaItemMenu
 import app.exmusic.exilonium.ui.components.themed.FloatingActionsContainerWithScrollToTop
-import app.exmusic.exilonium.ui.components.themed.HorizontalDivider
 import app.exmusic.exilonium.ui.components.themed.IconButton
 import app.exmusic.exilonium.ui.components.themed.Menu
 import app.exmusic.exilonium.ui.components.themed.MenuEntry
 import app.exmusic.exilonium.ui.components.themed.QueuedMediaItemMenu
-import app.exmusic.exilonium.ui.components.themed.ReorderHandle
 import app.exmusic.exilonium.ui.components.themed.SecondaryTextButton
 import app.exmusic.exilonium.ui.components.themed.TextFieldDialog
 import app.exmusic.exilonium.ui.components.themed.TextToggle
@@ -101,6 +102,7 @@ import app.exmusic.exilonium.ui.modifiers.swipeToClose
 import app.exmusic.exilonium.utils.DisposableListener
 import app.exmusic.exilonium.utils.addNext
 import app.exmusic.exilonium.utils.asMediaItem
+import app.exmusic.exilonium.utils.bold
 import app.exmusic.exilonium.utils.enqueue
 import app.exmusic.exilonium.utils.medium
 import app.exmusic.exilonium.utils.onFirst
@@ -108,18 +110,21 @@ import app.exmusic.exilonium.utils.performConfirmHaptic
 import app.exmusic.exilonium.utils.performThresholdHaptic
 import app.exmusic.exilonium.utils.performTickHaptic
 import app.exmusic.exilonium.utils.rememberHapticFeedback
+import app.exmusic.exilonium.utils.secondary
 import app.exmusic.exilonium.utils.semiBold
 import app.exmusic.exilonium.utils.shouldBePlaying
 import app.exmusic.exilonium.utils.shuffleQueue
-import app.exmusic.exilonium.utils.smoothScrollToTop
 import app.exmusic.exilonium.utils.windows
 import app.exmusic.providers.innertube.Innertube
 import app.exmusic.providers.innertube.models.bodies.NextBody
 import app.exmusic.providers.innertube.requests.nextPage
 import com.valentinilk.shimmer.shimmer
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
+import java.util.IdentityHashMap
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
@@ -152,59 +157,123 @@ fun Queue(
 
     var windows by remember(currentPlayer) { mutableStateOf(currentPlayer.currentTimeline.windows) }
     var shouldBePlaying by remember(currentPlayer) { mutableStateOf(currentPlayer.shouldBePlaying) }
-    var previousMediaId by remember(currentPlayer) { mutableStateOf(windows[mediaItemIndex].mediaItem.mediaId) }
+    var isLoadingSuggestions by remember { mutableStateOf(false) }
+    var loadedSuggestionsFor by remember { mutableStateOf<String?>(null) }
 
-    val lazyListState = rememberLazyListState(
-        // Start on the playing song. Scrolling there from an effect instead cost a second layout
-        // pass on the frame the sheet began expanding, which is the frame that could least afford it
-        initialFirstVisibleItemIndex = mediaItemIndex.coerceAtLeast(0)
-    )
-    val reorderingState = rememberReorderingState(
-        lazyListState = lazyListState,
-        key = windows,
-        onDragEnd = binder.player::moveMediaItem,
-        hapticFeedback = LocalHapticFeedback.current.takeIf { AppearancePreferences.hapticFeedback }
-    )
+    val uidKeys = remember(currentPlayer) { IdentityHashMap<Any, Int>() }
+    val nextUidKey = remember(currentPlayer) { mutableIntStateOf(0) }
+    fun keyFor(window: Timeline.Window): Int = uidKeys.getOrPut(window.uid) { nextUidKey.intValue++ }
+
+    val safeIndex = if (mediaItemIndex in windows.indices) mediaItemIndex else -1
+    val historyCount = safeIndex.coerceAtLeast(0)
+    val currentWindow = windows.getOrNull(safeIndex)
+    val currentMediaId = currentWindow?.mediaItem?.mediaId
+
+    val playerRows = remember(windows, safeIndex) { buildQueueRows(windows, safeIndex, ::keyFor) }
+
+    // Reorder a local copy during drag and commit once on drop so player updates can't yank rows.
+    var localRows by remember(currentPlayer) { mutableStateOf<List<QueueRow>?>(null) }
+    var isDragging by remember(currentPlayer) { mutableStateOf(false) }
+    var awaitingCommit by remember(currentPlayer) { mutableStateOf(false) }
+    val rows = localRows ?: playerRows
+    val latestWindows by rememberUpdatedState(windows)
+    val latestSafeIndex by rememberUpdatedState(safeIndex)
+    val latestPlayerRows by rememberUpdatedState(playerRows)
+    val latestRows by rememberUpdatedState(rows)
+
+    LaunchedEffect(windows, localRows) {
+        if (localRows != null) return@LaunchedEffect
+        val active = windows.mapTo(HashSet(windows.size)) { it.uid }
+        uidKeys.keys.retainAll { it in active }
+    }
+    LaunchedEffect(playerRows) {
+        if (!isDragging) {
+            localRows = null
+            awaitingCommit = false
+        }
+    }
+    LaunchedEffect(awaitingCommit) {
+        if (awaitingCommit) {
+            delay(COMMIT_WAIT_MS)
+            localRows = null
+            awaitingCommit = false
+        }
+    }
+
+    val initialNowPlayingIndex = remember(currentPlayer) {
+        rows.indexOfFirst { it is QueueRow.Header && it.section != QueueSection.HISTORY }.coerceAtLeast(0)
+    }
+    val lazyListState = rememberLazyListState(initialFirstVisibleItemIndex = initialNowPlayingIndex)
     val haptic = rememberHapticFeedback()
+    val reorderState = rememberReorderableLazyListState(
+        lazyListState = lazyListState,
+        scrollThresholdPadding = PaddingValues(top = 16.dp, bottom = 8.dp)
+    ) { from, to ->
+        val current = localRows ?: return@rememberReorderableLazyListState
+        val fromIndex = current.indexOfFirst { it.key == from.key }
+        val toIndex = current.indexOfFirst { it.key == to.key }
+        if (fromIndex < 0 || toIndex < 0) return@rememberReorderableLazyListState
+        val fromRow = current[fromIndex] as? QueueRow.Song ?: return@rememberReorderableLazyListState
+        val toRow = current[toIndex] as? QueueRow.Song ?: return@rememberReorderableLazyListState
+        if (!fromRow.section.reorderable || !toRow.section.reorderable) return@rememberReorderableLazyListState
+        localRows = current.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
+    }
+
+    fun commitDrag(key: Any) {
+        isDragging = false
+        val local = localRows ?: return
+        val live = latestWindows
+        val liveSafe = latestSafeIndex
+        val livePlayerRows = latestPlayerRows
+        val index = local.indexOfFirst { it.key == key }
+        val moved = local.getOrNull(index) as? QueueRow.Song
+        val liveCurrent = live.getOrNull(liveSafe)
+        val playerIndex = moved?.let { song -> livePlayerRows.indexOfFirst { it.key == song.key } } ?: -1
+        val newAfter = moved?.let { precedingWindow(local, index, liveCurrent) }
+        val oldAfter = precedingWindow(livePlayerRows, playerIndex, liveCurrent)
+        if (moved == null || playerIndex < 0 || newAfter == null || newAfter.uid == oldAfter?.uid) {
+            localRows = null
+            return
+        }
+        val fromIdx = live.indexOfFirst { it.uid == moved.window.uid }
+        val afterIdx = live.indexOfFirst { it.uid == newAfter.uid }
+        if (fromIdx > liveSafe && afterIdx >= liveSafe) {
+            val toIdx = if (fromIdx < afterIdx) afterIdx else afterIdx + 1
+            if (toIdx != fromIdx && toIdx in live.indices) {
+                binder.player.moveMediaItem(fromIdx, toIdx)
+                awaitingCommit = true
+                return
+            }
+        }
+        localRows = null
+    }
+    DisposableEffect(currentPlayer) {
+        onDispose {
+            isDragging = false
+            localRows = null
+            awaitingCommit = false
+        }
+    }
 
     val visibleSuggestions by remember {
         derivedStateOf {
-            suggestions
-                ?.getOrNull()
-                .orEmpty()
-                .filter { windows.none { window -> window.mediaItem.mediaId == it.mediaId } }
+            suggestions?.getOrNull().orEmpty()
+                .filter { s -> windows.none { it.mediaItem.mediaId == s.mediaId } }
         }
     }
 
-    val shouldLoadSuggestions by remember {
-        derivedStateOf {
-            lazyListState.layoutInfo.visibleItemsInfo.any { it.key == "loading" }
+    LaunchedEffect(currentMediaId) {
+        val videoId = currentMediaId ?: return@LaunchedEffect
+        if (loadedSuggestionsFor == videoId && suggestions != null) return@LaunchedEffect
+        isLoadingSuggestions = true
+        suggestions = withContext(Dispatchers.IO) {
+            runCatching {
+                Innertube.nextPage(NextBody(videoId = videoId))
+                    ?.mapCatching { page -> page.itemsPage?.items?.map { it.asMediaItem } }
+            }.also { it.exceptionOrNull()?.printStackTrace() }.getOrNull()
         }
-    }
-
-    LaunchedEffect(mediaItemIndex, shouldLoadSuggestions) {
-        // TODO: I hate all of this
-        runCatching {
-            val newMediaId = windows[mediaItemIndex].mediaItem.mediaId
-            if (previousMediaId == newMediaId && suggestions?.getOrNull()
-                    ?.isNotEmpty() == true
-            ) return@LaunchedEffect
-            previousMediaId = newMediaId
-
-            if (shouldLoadSuggestions) withContext(Dispatchers.IO) {
-                suggestions = runCatching {
-                    Innertube.nextPage(
-                        NextBody(videoId = newMediaId)
-                    )?.mapCatching { page ->
-                        page.itemsPage?.items?.map { it.asMediaItem }
-                    }
-                }.also { it.exceptionOrNull()?.printStackTrace() }.getOrNull()
-            }
-        }.let { }
-    }
-
-    LaunchedEffect(mediaItemIndex) {
-        suggestions = null
+        loadedSuggestionsFor = videoId
+        isLoadingSuggestions = false
     }
 
     binder.player.DisposableListener {
@@ -275,15 +344,16 @@ fun Queue(
         }
     ) {
         val musicBarsTransition = updateTransition(
-            targetState = if (reorderingState.isDragging) -1L else mediaItemIndex,
+            targetState = if (isDragging) -1 else safeIndex,
             label = ""
         )
 
-        // Re-centres on reopen; the list state outlives the collapsed sheet, so it may be parked
-        // wherever it was left. A no-op on the first open, where the state already starts there.
         LaunchedEffect(Unit) {
-            val target = mediaItemIndex.coerceAtLeast(0)
-            if (lazyListState.firstVisibleItemIndex != target) lazyListState.scrollToItem(target)
+            val target = rows.indexOfFirst { it is QueueRow.Header && it.section != QueueSection.HISTORY }
+                .coerceAtLeast(0)
+            if (lazyListState.firstVisibleItemIndex != target) {
+                lazyListState.scrollToItem(target)
+            }
         }
 
         Column {
@@ -300,119 +370,185 @@ fun Queue(
                 LazyColumn(
                     state = lazyListState,
                     contentPadding = windowInsets
-                        .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
+                        .only(WindowInsetsSides.Horizontal)
                         .add(WindowInsets(top = 16.dp, bottom = 8.dp))
                         .asPaddingValues(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.nestedScroll(scrollConnection)
+                    modifier = Modifier
+                        .windowInsetsPadding(windowInsets.only(WindowInsetsSides.Top))
+                        .nestedScroll(scrollConnection)
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            val fadePx = 20.dp.toPx()
+                            val topStop = (fadePx / size.height).coerceIn(0f, 0.25f)
+                            val bottomStop = 1f - topStop
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0f to Color.Transparent,
+                                    topStop to Color.Black,
+                                    bottomStop to Color.Black,
+                                    1f to Color.Transparent
+                                ),
+                                blendMode = BlendMode.DstIn
+                            )
+                        }
                 ) {
                     itemsIndexed(
-                        items = windows,
-                        key = { _, window -> window.uid.hashCode() },
-                        contentType = { _, _ -> ContentType.Window }
-                    ) { i, window ->
-                        val isPlayingThisMediaItem = mediaItemIndex == window.firstPeriodIndex
-
-                        // The playing song is an inset, rounded slab instead of another flush row,
-                        // so the list has a shape to read rather than one uniform column of text
-                        val rowFill by animateColorAsState(
-                            targetValue = if (isPlayingThisMediaItem) colorPalette.playerControl
-                            else colorPalette.playerItem,
-                            label = ""
-                        )
-
-                        SongItem(
-                            song = window.mediaItem,
-                            thumbnailSize = Dimensions.thumbnails.song,
-                            enableSwipe = false,
-                            onThumbnailContent = {
-                                musicBarsTransition.AnimatedVisibility(
-                                    visible = { it == window.firstPeriodIndex },
-                                    enter = fadeIn(tween(800)),
-                                    exit = fadeOut(tween(800))
-                                ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .background(
-                                                color = Color.Black.copy(alpha = 0.25f),
-                                                shape = thumbnailShape
-                                            )
-                                            .size(Dimensions.thumbnails.song)
-                                    ) {
-                                        if (shouldBePlaying) MusicBars(
-                                            color = colorPalette.onOverlay,
-                                            modifier = Modifier.height(24.dp)
-                                        ) else Image(
-                                            painter = painterResource(R.drawable.play),
-                                            contentDescription = null,
-                                            colorFilter = ColorFilter.tint(colorPalette.onOverlay),
-                                            modifier = Modifier.size(24.dp)
-                                        )
-                                    }
+                        items = rows,
+                        key = { _, row -> row.key },
+                        contentType = { _, row -> row.contentType }
+                    ) { _, row ->
+                        when (row) {
+                            is QueueRow.Header -> {
+                                val title = when (row.section) {
+                                    QueueSection.HISTORY -> stringResource(R.string.history)
+                                    QueueSection.NOW_PLAYING -> stringResource(R.string.now_playing)
+                                    QueueSection.UP_NEXT -> stringResource(R.string.up_next)
                                 }
-                            },
-                            trailingContent = {
-                                ReorderHandle(
-                                    reorderingState = reorderingState,
-                                    index = i
+                                QueueHeader(
+                                    title = title,
+                                    actionLabel = if (row.section == QueueSection.HISTORY) {
+                                        stringResource(R.string.clear)
+                                    } else null,
+                                    onAction = if (row.section == QueueSection.HISTORY) {
+                                        {
+                                            haptic.performTickHaptic()
+                                            binder.player.removeMediaItems(0, historyCount)
+                                        }
+                                    } else null,
+                                    modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
                                 )
-                            },
-                            modifier = Modifier
-                                .animateItemPlacement(reorderingState)
-                                .draggedItem(
-                                    reorderingState = reorderingState,
-                                    index = i
-                                )
-                                .padding(horizontal = 8.dp)
-                                .clip(thumbnailShape)
-                                .background(color = rowFill, shape = thumbnailShape)
-                                .combinedClickable(
-                                    onLongClick = {
-                                        haptic.performConfirmHaptic()
-                                        menuState.display {
-                                            QueuedMediaItemMenu(
-                                                mediaItem = window.mediaItem,
-                                                indexInQueue = if (isPlayingThisMediaItem) null
-                                                else window.firstPeriodIndex,
-                                                onDismiss = menuState::hide
+                            }
+
+                            is QueueRow.Song -> ReorderableItem(
+                                state = reorderState,
+                                key = row.key,
+                                enabled = row.section.reorderable
+                            ) { rowDragging ->
+                                val isCurrent = row.section == QueueSection.NOW_PLAYING
+                                val dimmed = row.section == QueueSection.HISTORY
+                                val reorderable = row.section.reorderable
+                                val liveIdx = windows.indexOfFirst { it.uid == row.window.uid }
+                                SongItem(
+                                    song = row.window.mediaItem,
+                                    thumbnailSize = Dimensions.thumbnails.song,
+                                    enableSwipe = false,
+                                    onThumbnailContent = if (!isCurrent) null else ({
+                                        musicBarsTransition.AnimatedVisibility(
+                                            visible = { it == safeIndex },
+                                            enter = fadeIn(tween(400)),
+                                            exit = fadeOut(tween(400))
+                                        ) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .background(Color.Black.copy(alpha = 0.25f), thumbnailShape)
+                                                    .size(Dimensions.thumbnails.song)
+                                            ) {
+                                                if (shouldBePlaying) MusicBars(
+                                                    color = colorPalette.onOverlay,
+                                                    modifier = Modifier.height(24.dp)
+                                                ) else Image(
+                                                    painter = painterResource(R.drawable.play),
+                                                    contentDescription = null,
+                                                    colorFilter = ColorFilter.tint(colorPalette.onOverlay),
+                                                    modifier = Modifier.size(24.dp)
+                                                )
+                                            }
+                                        }
+                                    }),
+                                    trailingContent = if (!reorderable) null else ({
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .draggableHandle(
+                                                    onDragStarted = {
+                                                        localRows = latestRows
+                                                        isDragging = true
+                                                        haptic.performConfirmHaptic()
+                                                    },
+                                                    onDragStopped = {
+                                                        haptic.performThresholdHaptic()
+                                                        commitDrag(row.key)
+                                                    }
+                                                )
+                                        ) {
+                                            Image(
+                                                painter = painterResource(R.drawable.reorder),
+                                                contentDescription = null,
+                                                colorFilter = ColorFilter.tint(
+                                                    colorPalette.text.copy(alpha = if (rowDragging) 0.9f else 0.45f)
+                                                ),
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         }
-                                    },
-                                    onClick = {
-                                        haptic.performTickHaptic()
-                                        if (isPlayingThisMediaItem) {
-                                            if (shouldBePlaying) binder.player.pause() else binder.player.play()
-                                        } else {
-                                            binder.player.seekToDefaultPosition(window.firstPeriodIndex)
-                                            binder.player.playWhenReady = true
+                                    }),
+                                    modifier = Modifier
+                                        .graphicsLayer {
+                                            val s = if (rowDragging) 1.02f else 1f
+                                            scaleX = s
+                                            scaleY = s
                                         }
-                                    }
+                                        .padding(horizontal = 8.dp)
+                                        .clip(thumbnailShape)
+                                        .background(
+                                            color = when {
+                                                rowDragging -> colorPalette.background1.copy(alpha = 0.94f)
+                                                isCurrent -> colorPalette.playerControl
+                                                else -> colorPalette.playerItem
+                                            },
+                                            shape = thumbnailShape
+                                        )
+                                        .let { if (dimmed) it.graphicsLayer { alpha = 0.6f } else it }
+                                        .combinedClickable(
+                                            enabled = !rowDragging,
+                                            onLongClick = {
+                                                if (liveIdx < 0) return@combinedClickable
+                                                haptic.performConfirmHaptic()
+                                                menuState.display {
+                                                    QueuedMediaItemMenu(
+                                                        mediaItem = row.window.mediaItem,
+                                                        indexInQueue = if (isCurrent) null else liveIdx,
+                                                        onDismiss = menuState::hide
+                                                    )
+                                                }
+                                            },
+                                            onClick = {
+                                                haptic.performTickHaptic()
+                                                if (isCurrent) {
+                                                    if (shouldBePlaying) binder.player.pause() else binder.player.play()
+                                                } else if (liveIdx >= 0) {
+                                                    binder.player.seekToDefaultPosition(liveIdx)
+                                                    binder.player.playWhenReady = true
+                                                }
+                                            }
+                                        )
+                                        .let {
+                                            if (PlayerPreferences.horizontalSwipeToRemoveItem && !isCurrent) {
+                                                it.swipeToClose(
+                                                    key = row.window.uid,
+                                                    delay = 0.milliseconds,
+                                                    requireUnconsumed = true
+                                                ) {
+                                                    if (isDragging || liveIdx < 0) return@swipeToClose
+                                                    haptic.performThresholdHaptic()
+                                                    binder.player.removeMediaItem(liveIdx)
+                                                }
+                                            } else it
+                                        },
+                                    clip = true,
+                                    hideExplicit = !isCurrent && AppearancePreferences.hideExplicit
                                 )
-                                .let {
-                                    if (PlayerPreferences.horizontalSwipeToRemoveItem && !isPlayingThisMediaItem)
-                                        it.swipeToClose(
-                                            key = window.uid,
-                                            delay = 100.milliseconds,
-                                            requireUnconsumed = true
-                                        ) {
-                                            haptic.performThresholdHaptic()
-                                            binder.player.removeMediaItem(window.firstPeriodIndex)
-                                        }
-                                    else it
-                                },
-                            clip = !reorderingState.isDragging,
-                            hideExplicit = !isPlayingThisMediaItem && AppearancePreferences.hideExplicit
-                        )
+                            }
+                        }
                     }
 
-                    item(
-                        key = "divider",
-                        contentType = { ContentType.Divider }
-                    ) {
-                        if (visibleSuggestions.isNotEmpty()) HorizontalDivider(
-                            modifier = Modifier.padding(start = 36.dp + Dimensions.thumbnails.song)
-                        )
+                    if (visibleSuggestions.isNotEmpty() || isLoadingSuggestions || binder.isLoadingRadio) {
+                        item(key = "header_suggested", contentType = { ContentType.Header }) {
+                            QueueHeader(stringResource(R.string.suggested_songs))
+                        }
                     }
 
                     items(
@@ -430,7 +566,7 @@ fun Queue(
                                     haptic.performTickHaptic()
                                     menuState.display {
                                         BaseMediaItemMenu(
-                                            onDismiss = { menuState.hide() },
+                                            onDismiss = menuState::hide,
                                             mediaItem = it,
                                             onEnqueue = { binder.player.enqueue(it) },
                                             onPlayNext = { binder.player.addNext(it) }
@@ -469,7 +605,7 @@ fun Queue(
                         key = "loading",
                         contentType = { ContentType.Placeholder }
                     ) {
-                        if (binder.isLoadingRadio || suggestions == null)
+                        if (binder.isLoadingRadio || isLoadingSuggestions)
                             Column(modifier = Modifier.shimmer()) {
                                 repeat(3) { index ->
                                     SongItemPlaceholder(
@@ -499,14 +635,11 @@ fun Queue(
                 FloatingActionsContainerWithScrollToTop(
                     lazyListState = lazyListState,
                     icon = R.drawable.shuffle,
-                    visible = !reorderingState.isDragging,
+                    visible = !isDragging,
                     insets = windowInsets.only(WindowInsetsSides.Horizontal),
                     onClick = {
-                        reorderingState.coroutineScope.launch {
-                            lazyListState.smoothScrollToTop()
-                        }.invokeOnCompletion {
-                            binder.player.shuffleQueue()
-                        }
+                        haptic.performTickHaptic()
+                        binder.player.shuffleQueue()
                     }
                 )
             }
@@ -657,12 +790,100 @@ fun Queue(
     }
 }
 
+@Composable
+private fun QueueHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    val (colorPalette, typography) = LocalAppearance.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)
+    ) {
+        BasicText(text = title, style = typography.xs.bold.secondary, modifier = Modifier.weight(1f))
+        if (actionLabel != null && onAction != null) {
+            BasicText(
+                text = actionLabel,
+                style = typography.xxs.semiBold,
+                modifier = Modifier
+                    .clip(12.dp.roundedShape)
+                    .background(colorPalette.playerControl)
+                    .clickable(onClick = onAction)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            )
+        }
+    }
+}
+
 @JvmInline
 private value class ContentType private constructor(val value: Int) {
     companion object {
         val Window = ContentType(value = 0)
-        val Divider = ContentType(value = 1)
+        val Header = ContentType(value = 1)
         val Suggestion = ContentType(value = 2)
         val Placeholder = ContentType(value = 3)
     }
+}
+
+private const val COMMIT_WAIT_MS = 1_000L
+
+private enum class QueueSection(val reorderable: Boolean) {
+    HISTORY(false),
+    NOW_PLAYING(false),
+    UP_NEXT(true)
+}
+
+private sealed interface QueueRow {
+    val key: Any
+    val contentType: ContentType
+
+    data class Header(val section: QueueSection) : QueueRow {
+        override val key: Any get() = "queue_header_${section.name}"
+        override val contentType get() = ContentType.Header
+    }
+
+    data class Song(val window: Timeline.Window, val section: QueueSection, override val key: Int) : QueueRow {
+        override val contentType get() = ContentType.Window
+    }
+}
+
+private fun buildQueueRows(
+    windows: List<Timeline.Window>,
+    safeIndex: Int,
+    keyFor: (Timeline.Window) -> Int
+): List<QueueRow> {
+    val rows = ArrayList<QueueRow>(windows.size + 3)
+    if (safeIndex > 0) {
+        rows += QueueRow.Header(QueueSection.HISTORY)
+        for (i in 0 until safeIndex) rows += QueueRow.Song(windows[i], QueueSection.HISTORY, keyFor(windows[i]))
+    }
+    if (safeIndex in windows.indices) {
+        rows += QueueRow.Header(QueueSection.NOW_PLAYING)
+        rows += QueueRow.Song(windows[safeIndex], QueueSection.NOW_PLAYING, keyFor(windows[safeIndex]))
+    }
+    val upcomingStart = if (safeIndex >= 0) (safeIndex + 1).coerceAtMost(windows.size) else windows.size
+    if (upcomingStart < windows.size) {
+        rows += QueueRow.Header(QueueSection.UP_NEXT)
+        for (i in upcomingStart until windows.size) {
+            rows += QueueRow.Song(windows[i], QueueSection.UP_NEXT, keyFor(windows[i]))
+        }
+    }
+    return rows
+}
+
+private fun precedingWindow(
+    rows: List<QueueRow>,
+    index: Int,
+    currentWindow: Timeline.Window?
+): Timeline.Window? {
+    if (index < 0) return null
+    for (i in index - 1 downTo 0) {
+        val song = rows[i] as? QueueRow.Song ?: continue
+        return if (song.section == QueueSection.HISTORY) currentWindow else song.window
+    }
+    return currentWindow
 }

@@ -34,14 +34,14 @@ fun Player.seamlessPlay(mediaItem: MediaItem) =
     if (mediaItem.mediaId == currentMediaItem?.mediaId) safeClearQueue() else forcePlay(mediaItem)
 
 fun Player.shuffleQueue() {
-    val mediaItems = currentTimeline
-        .mediaItems
-        .toMutableList()
-        .apply { removeAt(currentMediaItemIndex) }
-        .shuffled()
+    val current = currentMediaItemIndex
+    val count = mediaItemCount
+    if (count <= 2 || current !in 0 until count - 1) return
 
-    safeClearQueue()
-    addMediaItems(mediaItems)
+    // Shuffle only upcoming tracks so played history and current song stay intact.
+    val upcoming = currentTimeline.mediaItems.subList(current + 1, count).shuffled()
+    removeMediaItems(current + 1, count)
+    addMediaItems(upcoming)
 }
 
 fun Player.forcePlay(mediaItem: MediaItem) {
