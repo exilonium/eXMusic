@@ -46,23 +46,17 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.exmusic.compose.reordering.animateItemPlacement
-import app.exmusic.compose.reordering.draggedItem
-import app.exmusic.compose.reordering.rememberReorderingState
 import app.exmusic.core.ui.LocalAppearance
 import app.exmusic.exilonium.R
-import app.exmusic.exilonium.preferences.AppearancePreferences
 import app.exmusic.exilonium.preferences.PlayerPreferences
 import app.exmusic.exilonium.query
 import app.exmusic.exilonium.ui.components.themed.CircularProgressIndicator
 import app.exmusic.exilonium.ui.components.themed.DefaultDialog
 import app.exmusic.exilonium.ui.components.themed.DialogTextButton
-import app.exmusic.exilonium.ui.components.themed.ReorderHandle
 import app.exmusic.exilonium.ui.components.themed.Switch
 import app.exmusic.exilonium.ui.components.themed.TextField
 import app.exmusic.exilonium.utils.LyricsPlus
@@ -74,6 +68,7 @@ import app.exmusic.exilonium.utils.center
 import app.exmusic.exilonium.utils.color
 import app.exmusic.exilonium.utils.medium
 import app.exmusic.exilonium.utils.performConfirmHaptic
+import app.exmusic.exilonium.utils.performThresholdHaptic
 import app.exmusic.exilonium.utils.performTickHaptic
 import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.rememberScrubTickHaptic
@@ -82,6 +77,8 @@ import app.exmusic.exilonium.utils.semiBold
 import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -560,14 +557,13 @@ fun LyricsSourcesDialog(
 
     val lazyListState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val reorderingState = rememberReorderingState(
-        lazyListState = lazyListState,
-        key = order,
-        onDragEnd = { from, to ->
-            order = order.toMutableList().apply { add(to, removeAt(from)) }
-        },
-        hapticFeedback = LocalHapticFeedback.current.takeIf { AppearancePreferences.hapticFeedback }
-    )
+    val reorderState = rememberReorderableLazyListState(lazyListState) { from, to ->
+        val fromIndex = order.indexOfFirst { it.name == from.key }
+        val toIndex = order.indexOfFirst { it.name == to.key }
+        if (fromIndex >= 0 && toIndex >= 0) {
+            order = order.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
+        }
+    }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -606,44 +602,61 @@ fun LyricsSourcesDialog(
         itemsIndexed(
             items = order,
             key = { _, source -> source.name }
-        ) { index, source ->
+        ) { _, source ->
             val enabled = source !in disabled
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .animateItemPlacement(reorderingState)
-                    .draggedItem(reorderingState = reorderingState, index = index)
-                    .fillMaxWidth()
-                    .clickable {
-                        haptic.performTickHaptic()
-                        disabled = if (enabled) disabled + source else disabled - source
+            ReorderableItem(
+                state = reorderState,
+                key = source.name
+            ) { rowDragging ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = !rowDragging) {
+                            haptic.performTickHaptic()
+                            disabled = if (enabled) disabled + source else disabled - source
+                        }
+                        .background(
+                            if (rowDragging) colorPalette.background0
+                            else colorPalette.background1
+                        )
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .draggableHandle(
+                                onDragStarted = { haptic.performConfirmHaptic() },
+                                onDragStopped = { haptic.performThresholdHaptic() }
+                            )
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.reorder),
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(
+                                colorPalette.text.copy(alpha = if (rowDragging) 0.9f else 0.45f)
+                            ),
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
-                    .background(
-                        if (reorderingState.isDragging(index)) colorPalette.background0
-                        else colorPalette.background1
-                    )
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-            ) {
-                ReorderHandle(
-                    reorderingState = reorderingState,
-                    index = index
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    SourceLabelRow(
-                        source = source,
-                        highlighted = false,
-                        muted = !enabled,
-                        badgeActive = enabled
-                    )
-                    BasicText(
-                        text = source.detail,
-                        style = typography.xxs.secondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        SourceLabelRow(
+                            source = source,
+                            highlighted = false,
+                            muted = !enabled,
+                            badgeActive = enabled
+                        )
+                        BasicText(
+                            text = source.detail,
+                            style = typography.xxs.secondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Switch(isChecked = enabled)
                 }
-                Switch(isChecked = enabled)
             }
         }
     }

@@ -2,6 +2,7 @@ package app.exmusic.exilonium.ui.screens.localplaylist
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,19 +25,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import app.exmusic.compose.reordering.animateItemPlacement
-import app.exmusic.compose.reordering.draggedItem
-import app.exmusic.compose.reordering.rememberReorderingState
 import app.exmusic.core.ui.Dimensions
 import app.exmusic.core.ui.LocalAppearance
 import app.exmusic.core.ui.utils.isLandscape
@@ -47,7 +48,6 @@ import app.exmusic.exilonium.R
 import app.exmusic.exilonium.models.Playlist
 import app.exmusic.exilonium.models.Song
 import app.exmusic.exilonium.models.SongPlaylistMap
-import app.exmusic.exilonium.preferences.AppearancePreferences
 import app.exmusic.exilonium.preferences.DataPreferences
 import app.exmusic.exilonium.query
 import app.exmusic.exilonium.transaction
@@ -62,7 +62,6 @@ import app.exmusic.exilonium.ui.components.themed.InPlaylistMediaItemMenu
 import app.exmusic.exilonium.ui.components.themed.LayoutWithAdaptiveThumbnail
 import app.exmusic.exilonium.ui.components.themed.Menu
 import app.exmusic.exilonium.ui.components.themed.MenuEntry
-import app.exmusic.exilonium.ui.components.themed.ReorderHandle
 import app.exmusic.exilonium.ui.components.themed.SecondaryTextButton
 import app.exmusic.exilonium.ui.components.themed.TextFieldDialog
 import app.exmusic.exilonium.ui.items.SongItem
@@ -75,7 +74,10 @@ import app.exmusic.exilonium.utils.forcePlayAtIndex
 import app.exmusic.exilonium.utils.forcePlayFromBeginning
 import app.exmusic.exilonium.utils.hapticCombinedClickable
 import app.exmusic.exilonium.utils.launchYouTubeMusic
+import app.exmusic.exilonium.utils.performConfirmHaptic
+import app.exmusic.exilonium.utils.performThresholdHaptic
 import app.exmusic.exilonium.utils.playingSong
+import app.exmusic.exilonium.utils.rememberHapticFeedback
 import app.exmusic.exilonium.utils.toast
 import app.exmusic.providers.innertube.Innertube
 import app.exmusic.providers.innertube.models.bodies.BrowseBody
@@ -83,7 +85,10 @@ import app.exmusic.providers.innertube.requests.playlistPage
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @Composable
 fun LocalPlaylistSongs(
@@ -118,17 +123,31 @@ fun LocalPlaylistSongs(
         }
     }
 
-    val reorderingState = rememberReorderingState(
-        lazyListState = lazyListState,
-        key = songs,
-        onDragEnd = { fromIndex, toIndex ->
-            transaction {
-                Database.move(playlist.id, fromIndex, toIndex)
-            }
-        },
-        extraItemCount = 1,
-        hapticFeedback = LocalHapticFeedback.current.takeIf { AppearancePreferences.hapticFeedback }
-    )
+    val haptic = rememberHapticFeedback()
+    // Reorder a local copy during drag and commit once on drop so Room updates can't yank rows.
+    var localSongs by remember(playlist.id) { mutableStateOf<List<Song>?>(null) }
+    var isDragging by remember(playlist.id) { mutableStateOf(false) }
+    val displaySongs = localSongs ?: songs
+    val latestSongs by rememberUpdatedState(songs)
+    val latestDisplaySongs by rememberUpdatedState(displaySongs)
+
+    LaunchedEffect(songs) {
+        if (!isDragging) localSongs = null
+    }
+    LaunchedEffect(isDragging) {
+        if (!isDragging && localSongs != null) {
+            delay(COMMIT_WAIT_MS)
+            localSongs = null
+        }
+    }
+
+    val reorderState = rememberReorderableLazyListState(lazyListState) { from, to ->
+        val current = localSongs ?: return@rememberReorderableLazyListState
+        val fromIndex = current.indexOfFirst { it.id == from.key }
+        val toIndex = current.indexOfFirst { it.id == to.key }
+        if (fromIndex < 0 || toIndex < 0) return@rememberReorderableLazyListState
+        localSongs = current.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
+    }
 
     var isRenaming by rememberSaveable { mutableStateOf(false) }
 
@@ -161,7 +180,7 @@ fun LocalPlaylistSongs(
     Box {
         LookaheadScope {
             LazyColumn(
-                state = reorderingState.lazyListState,
+                state = lazyListState,
                 contentPadding = LocalPlayerAwareWindowInsets.current
                     .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
                     .asPaddingValues(),
@@ -283,73 +302,113 @@ fun LocalPlaylistSongs(
                 }
 
                 itemsIndexed(
-                    items = songs,
+                    items = displaySongs,
                     key = { _, song -> song.id },
                     contentType = { _, song -> song }
                 ) { index, song ->
-                    SongItem(
-                        modifier = Modifier
-                            .hapticCombinedClickable(
-                                onLongClick = {
-                                    menuState.display {
-                                        InPlaylistMediaItemMenu(
-                                            playlistId = playlist.id,
-                                            positionInPlaylist = index,
-                                            song = song,
-                                            onDismiss = menuState::hide
+                    ReorderableItem(
+                        state = reorderState,
+                        key = song.id
+                    ) { rowDragging ->
+                        SongItem(
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    val s = if (rowDragging) 1.02f else 1f
+                                    scaleX = s
+                                    scaleY = s
+                                }
+                                .hapticCombinedClickable(
+                                    onLongClick = {
+                                        if (isDragging) return@hapticCombinedClickable
+                                        menuState.display {
+                                            InPlaylistMediaItemMenu(
+                                                playlistId = playlist.id,
+                                                positionInPlaylist = index,
+                                                song = song,
+                                                onDismiss = menuState::hide
+                                            )
+                                        }
+                                    },
+                                    onClick = {
+                                        if (isDragging) return@hapticCombinedClickable
+                                        binder?.stopRadio()
+                                        binder?.player?.forcePlayAtIndex(
+                                            items = songs.map { it.asMediaItem },
+                                            index = index
                                         )
                                     }
-                                },
-                                onClick = {
-                                    binder?.stopRadio()
-                                    binder?.player?.forcePlayAtIndex(
-                                        items = songs.map { it.asMediaItem },
-                                        index = index
+                                )
+                                // only the row being dragged needs a slab of its own, to hide the rows
+                                // it travels over; the rest stay transparent so the aurora carries
+                                // through the list the way it does on every other screen
+                                .background(
+                                    if (rowDragging) colorPalette.background0
+                                    else colorPalette.screenBackground
+                                ),
+                            song = song,
+                            thumbnailSize = Dimensions.thumbnails.song,
+                            trailingContent = {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .draggableHandle(
+                                            onDragStarted = {
+                                                localSongs = latestDisplaySongs
+                                                isDragging = true
+                                                haptic.performConfirmHaptic()
+                                            },
+                                            onDragStopped = {
+                                                isDragging = false
+                                                haptic.performThresholdHaptic()
+                                                val local = localSongs
+                                                val live = latestSongs
+                                                val fromIdx = live.indexOfFirst { it.id == song.id }
+                                                val toIdx = local?.indexOfFirst { it.id == song.id } ?: -1
+                                                if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
+                                                    transaction {
+                                                        Database.move(playlist.id, fromIdx, toIdx)
+                                                    }
+                                                } else {
+                                                    localSongs = null
+                                                }
+                                            }
+                                        )
+                                ) {
+                                    Image(
+                                        painter = painterResource(R.drawable.reorder),
+                                        contentDescription = null,
+                                        colorFilter = ColorFilter.tint(
+                                            colorPalette.text.copy(alpha = if (rowDragging) 0.9f else 0.45f)
+                                        ),
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
-                            )
-                            .animateItemPlacement(reorderingState)
-                            .draggedItem(
-                                reorderingState = reorderingState,
-                                index = index
-                            )
-                            // only the row being dragged needs a slab of its own, to hide the rows
-                            // it travels over; the rest stay transparent so the aurora carries
-                            // through the list the way it does on every other screen
-                            .background(
-                                if (reorderingState.isDragging(index)) colorPalette.background0
-                                else colorPalette.screenBackground
-                            ),
-                        song = song,
-                        thumbnailSize = Dimensions.thumbnails.song,
-                        trailingContent = {
-                            ReorderHandle(
-                                reorderingState = reorderingState,
-                                index = index
-                            )
-                        },
-                        clip = !reorderingState.isDragging,
-                        isPlaying = playing && currentMediaId == song.id,
-                        onSwipeLeftSecondary = {
-                            transaction {
-                                Database.move(playlist.id, index, Int.MAX_VALUE)
-                                Database.delete(SongPlaylistMap(song.id, playlist.id, Int.MAX_VALUE))
-                            }
-                            coroutineScope.launch {
-                                val result = snackbarHostState.showSnackbar(
-                                    message = removedFromPlaylistText,
-                                    actionLabel = undoText,
-                                    duration = SnackbarDuration.Short
-                                )
-                                if (result == SnackbarResult.ActionPerformed) {
-                                    transaction {
-                                        Database.insert(SongPlaylistMap(song.id, playlist.id, Int.MAX_VALUE))
-                                        Database.move(playlist.id, Int.MAX_VALUE, index)
+                            },
+                            clip = true,
+                            isPlaying = playing && currentMediaId == song.id,
+                            onSwipeLeftSecondary = {
+                                if (isDragging) return@SongItem
+                                transaction {
+                                    Database.move(playlist.id, index, Int.MAX_VALUE)
+                                    Database.delete(SongPlaylistMap(song.id, playlist.id, Int.MAX_VALUE))
+                                }
+                                coroutineScope.launch {
+                                    val result = snackbarHostState.showSnackbar(
+                                        message = removedFromPlaylistText,
+                                        actionLabel = undoText,
+                                        duration = SnackbarDuration.Short
+                                    )
+                                    if (result == SnackbarResult.ActionPerformed) {
+                                        transaction {
+                                            Database.insert(SongPlaylistMap(song.id, playlist.id, Int.MAX_VALUE))
+                                            Database.move(playlist.id, Int.MAX_VALUE, index)
+                                        }
                                     }
                                 }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
             }
         }
@@ -364,7 +423,7 @@ fun LocalPlaylistSongs(
         FloatingActionsContainerWithScrollToTop(
             lazyListState = lazyListState,
             icon = R.drawable.shuffle,
-            visible = !reorderingState.isDragging,
+            visible = !isDragging,
             modifier = Modifier.padding(bottom = fabOffset),
             onClick = {
                 if (songs.isEmpty()) return@FloatingActionsContainerWithScrollToTop
@@ -377,6 +436,8 @@ fun LocalPlaylistSongs(
         )
     }
 }
+
+private const val COMMIT_WAIT_MS = 1_000L
 
 private suspend fun sync(
     playlist: Playlist,
