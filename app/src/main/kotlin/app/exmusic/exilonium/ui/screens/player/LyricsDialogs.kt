@@ -595,6 +595,7 @@ fun LyricsSourcesDialog(
 
     LazyColumn(
         state = lazyListState,
+        userScrollEnabled = !reorderState.isAnyItemDragging,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = 320.dp)

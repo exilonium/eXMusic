@@ -369,6 +369,8 @@ fun Queue(
             ) {
                 LazyColumn(
                     state = lazyListState,
+                    // Block LazyColumn's own drag gesture while reordering so it can't hijack the pointer mid-drag.
+                    userScrollEnabled = !isDragging,
                     contentPadding = windowInsets
                         .only(WindowInsetsSides.Horizontal)
                         .add(WindowInsets(top = 16.dp, bottom = 8.dp))

@@ -181,6 +181,7 @@ fun LocalPlaylistSongs(
         LookaheadScope {
             LazyColumn(
                 state = lazyListState,
+                userScrollEnabled = !isDragging,
                 contentPadding = LocalPlayerAwareWindowInsets.current
                     .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
                     .asPaddingValues(),
